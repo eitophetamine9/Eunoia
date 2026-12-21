@@ -1,9 +1,11 @@
 import "./styles/main.css";
 import { AuthService } from "./auth/service.ts";
 import { LocalStorageAccountStore } from "./auth/storage.ts";
+import { CampaignManager } from "./campaign/manager.ts";
+import { localBuildCalculator } from "./campaign/roster.ts";
+import { mountCampaignHub } from "./ui/campaignHub.ts";
 import { mountLandingPage } from "./ui/landing.ts";
-import { mountSignedInShell } from "./ui/signedInShell.ts";
-import { loadWasmBridge, type CredentialHasher } from "./wasm/bridge.ts";
+import { loadWasmBridge, type BuildCalculator, type CredentialHasher } from "./wasm/bridge.ts";
 
 const fallbackHasher: CredentialHasher = {
   validateCredentials() {
@@ -27,10 +29,12 @@ async function bootstrap(): Promise<void> {
   let wasmStatus = "WASM Offline";
   let wasmReady = false;
   let hasher: CredentialHasher = fallbackHasher;
+  let calculator: BuildCalculator = localBuildCalculator;
 
   try {
     const bridge = await loadWasmBridge();
     hasher = bridge;
+    calculator = bridge;
     wasmReady = true;
     wasmStatus = `WASM v${bridge.engineInfo.version} · ${bridge.engineInfo.assetCount} Assets`;
   } catch (err) {
@@ -38,13 +42,17 @@ async function bootstrap(): Promise<void> {
   }
 
   const authService = new AuthService(store, hasher);
+  const campaignManager = new CampaignManager(authService, calculator);
 
   const renderApp = (): void => {
     const activeAccount = authService.getCurrentAccount();
     if (activeAccount) {
-      mountSignedInShell(root, {
+      mountCampaignHub(root, {
         account: activeAccount,
         wasmStatus,
+        manager: campaignManager,
+        calculator,
+        onAccountChanged: () => {},
         onSignOut: () => {
           authService.signOut();
           renderApp();
