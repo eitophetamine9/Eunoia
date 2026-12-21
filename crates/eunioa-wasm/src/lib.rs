@@ -3,6 +3,7 @@ use eunioa_core::{
     auth::{hash_password, validate_credentials, verify_password, AuthError},
     engine_info,
     roster::{compute_build_stats, validate_custom_class, CustomClassSpec, RosterError},
+    world::generate_chunk,
 };
 use serde::{Deserialize, Serialize};
 use std::alloc::{alloc as std_alloc, dealloc as std_dealloc, Layout};
@@ -44,6 +45,13 @@ enum WasmCommand {
     },
     ValidateCustomClass {
         spec: CustomClassSpec,
+    },
+    GenerateChunk {
+        seed: u64,
+        #[serde(rename = "startingBiome")]
+        starting_biome: String,
+        cx: i32,
+        cy: i32,
     },
 }
 
@@ -189,6 +197,20 @@ fn execute_command(input: &str) -> String {
             })
             .unwrap_or_default(),
         },
+        WasmCommand::GenerateChunk {
+            seed,
+            starting_biome,
+            cx,
+            cy,
+        } => {
+            let chunk = generate_chunk(seed, &starting_biome, cx, cy);
+            serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(chunk),
+                error: None,
+            })
+            .unwrap_or_default()
+        }
     }
 }
 
