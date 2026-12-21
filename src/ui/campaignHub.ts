@@ -16,6 +16,7 @@ export interface CampaignHubProps {
   manager: CampaignManager;
   calculator: BuildCalculator;
   onAccountChanged: (nextAccount: AccountRecord) => void;
+  onLaunchCampaign: (slot: CampaignSlotRecord) => void;
   onSignOut: () => void;
 }
 
@@ -533,9 +534,11 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
 
     container.querySelectorAll<HTMLButtonElement>("[data-resume-slot]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        resumedSlotId = btn.dataset.resumeSlot ?? null;
-        activeTab = "resume";
-        render();
+        const slotId = btn.dataset.resumeSlot;
+        const found = account.activeCampaigns.find((s) => s.slotId === slotId);
+        if (found) {
+          props.onLaunchCampaign(found);
+        }
       });
     });
 

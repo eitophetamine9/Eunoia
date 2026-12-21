@@ -7,6 +7,35 @@ export interface EngineInfo {
   assetCount: number;
 }
 
+export type TileKind = "floor" | "path" | "wall";
+
+export interface HazardPlacement {
+  id: string;
+  assetId: string;
+  localX: number;
+  localY: number;
+  label: string;
+}
+
+export interface PoiPlacement {
+  id: string;
+  assetId: string;
+  kind: string;
+  localX: number;
+  localY: number;
+  label: string;
+}
+
+export interface WorldChunk {
+  cx: number;
+  cy: number;
+  biomeId: string;
+  size: number;
+  tiles: TileKind[];
+  hazards: HazardPlacement[];
+  pois: PoiPlacement[];
+}
+
 interface WasmResponse<T> {
   ok: boolean;
   data: T | null;
@@ -48,7 +77,11 @@ export interface BuildCalculator {
   validateCustomClass(spec: CustomClassSpec): { ok: true } | { ok: false; error: string };
 }
 
-export interface EunioaWasmBridge extends CredentialHasher, BuildCalculator {
+export interface WorldGenerator {
+  generateChunk(seed: number, startingBiome: string, cx: number, cy: number): WorldChunk;
+}
+
+export interface EunioaWasmBridge extends CredentialHasher, BuildCalculator, WorldGenerator {
   engineInfo: EngineInfo;
   rawManifestJson: string;
   dispatch<T>(command: Record<string, unknown>): WasmResponse<T>;
@@ -141,6 +174,19 @@ export async function loadWasmBridge(url = "/wasm/eunioa_wasm.wasm"): Promise<Eu
         return { ok: true };
       }
       return { ok: false, error: res.error ?? "invalid_custom_class" };
+    },
+    generateChunk(seed: number, startingBiome: string, cx: number, cy: number) {
+      const res = dispatch<WorldChunk>({
+        op: "generateChunk",
+        seed,
+        startingBiome,
+        cx,
+        cy
+      });
+      if (!res.ok || res.data === null) {
+        throw new Error(res.error ?? "chunk_generation_failed");
+      }
+      return res.data;
     }
   };
 }
