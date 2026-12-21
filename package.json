@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:rust": "cargo test --workspace",
-    "test:web": "node --test src/auth/service.test.ts",
+    "test:web": "node --test src/auth/service.test.ts src/campaign/manager.test.ts",
     "test": "npm run test:rust && npm run test:web"
   },
   "devDependencies": {

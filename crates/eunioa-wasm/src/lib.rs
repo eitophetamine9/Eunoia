@@ -2,6 +2,7 @@ use eunioa_core::{
     assets::RAW_MANIFEST_JSON,
     auth::{hash_password, validate_credentials, verify_password, AuthError},
     engine_info,
+    roster::{compute_build_stats, validate_custom_class, CustomClassSpec, RosterError},
 };
 use serde::{Deserialize, Serialize};
 use std::alloc::{alloc as std_alloc, dealloc as std_dealloc, Layout};
@@ -33,6 +34,17 @@ enum WasmCommand {
         #[serde(rename = "expectedHash")]
         expected_hash: String,
     },
+    ComputeBuildStats {
+        #[serde(rename = "raceId")]
+        race_id: String,
+        #[serde(rename = "classId")]
+        class_id: String,
+        #[serde(rename = "customClass")]
+        custom_class: Option<CustomClassSpec>,
+    },
+    ValidateCustomClass {
+        spec: CustomClassSpec,
+    },
 }
 
 #[derive(Serialize)]
@@ -43,7 +55,7 @@ struct WasmResponse<T: Serialize> {
     error: Option<String>,
 }
 
-fn error_code(err: AuthError) -> String {
+fn auth_error_code(err: AuthError) -> String {
     match err {
         AuthError::InvalidUsername => "invalid_username".to_string(),
         AuthError::PasswordTooShort => "password_too_short".to_string(),
@@ -51,6 +63,19 @@ fn error_code(err: AuthError) -> String {
         AuthError::EmptySalt => "empty_salt".to_string(),
         AuthError::DuplicateAccount => "duplicate_account".to_string(),
         AuthError::InvalidCredentials => "invalid_credentials".to_string(),
+    }
+}
+
+fn roster_error_code(err: RosterError) -> String {
+    match err {
+        RosterError::UnknownRace => "unknown_race".to_string(),
+        RosterError::UnknownClass => "unknown_class".to_string(),
+        RosterError::CustomClassLocked => "custom_class_locked".to_string(),
+        RosterError::MissingCustomClassSpec => "missing_custom_class_spec".to_string(),
+        RosterError::InvalidCustomClassName => "invalid_custom_class_name".to_string(),
+        RosterError::InvalidStatBudget => "invalid_stat_budget".to_string(),
+        RosterError::StatAllocationExceeded => "stat_allocation_exceeded".to_string(),
+        RosterError::InvalidSkillSelection => "invalid_skill_selection".to_string(),
     }
 }
 
@@ -93,7 +118,7 @@ fn execute_command(input: &str) -> String {
                 Err(err) => serde_json::to_string(&WasmResponse::<String> {
                     ok: false,
                     data: None,
-                    error: Some(error_code(err)),
+                    error: Some(auth_error_code(err)),
                 })
                 .unwrap_or_default(),
             }
@@ -114,7 +139,7 @@ fn execute_command(input: &str) -> String {
             Err(err) => serde_json::to_string(&WasmResponse::<String> {
                 ok: false,
                 data: None,
-                error: Some(error_code(err)),
+                error: Some(auth_error_code(err)),
             })
             .unwrap_or_default(),
         },
@@ -132,6 +157,38 @@ fn execute_command(input: &str) -> String {
             })
             .unwrap_or_default()
         }
+        WasmCommand::ComputeBuildStats {
+            race_id,
+            class_id,
+            custom_class,
+        } => match compute_build_stats(&race_id, &class_id, custom_class.as_ref()) {
+            Ok(stats) => serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(stats),
+                error: None,
+            })
+            .unwrap_or_default(),
+            Err(err) => serde_json::to_string(&WasmResponse::<()> {
+                ok: false,
+                data: None,
+                error: Some(roster_error_code(err)),
+            })
+            .unwrap_or_default(),
+        },
+        WasmCommand::ValidateCustomClass { spec } => match validate_custom_class(&spec) {
+            Ok(()) => serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(true),
+                error: None,
+            })
+            .unwrap_or_default(),
+            Err(err) => serde_json::to_string(&WasmResponse::<bool> {
+                ok: false,
+                data: None,
+                error: Some(roster_error_code(err)),
+            })
+            .unwrap_or_default(),
+        },
     }
 }
 

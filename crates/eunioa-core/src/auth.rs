@@ -1,3 +1,4 @@
+use crate::campaign::{CampaignSlot, Difficulty};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -29,25 +30,14 @@ pub struct AccountMilestones {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct CampaignSlotSummary {
-    pub slot_id: String,
-    pub seed: u64,
-    pub biome: String,
-    pub race_id: String,
-    pub class_id: String,
-    pub level: u32,
-    pub exp: u32,
-    pub difficulty: String,
-    pub updated_at_ms: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct RunHistoryRecord {
     pub run_id: String,
+    pub campaign_name: String,
     pub seed: u64,
     pub race_id: String,
     pub class_id: String,
+    pub class_label: String,
+    pub difficulty: Difficulty,
     pub outcome: String,
     pub bosses_defeated: Vec<String>,
     pub final_level: u32,
@@ -63,7 +53,7 @@ pub struct AccountRecord {
     pub password_hash: String,
     pub created_at_ms: u64,
     pub milestones: AccountMilestones,
-    pub active_campaigns: Vec<CampaignSlotSummary>,
+    pub active_campaigns: Vec<CampaignSlot>,
     pub run_history: Vec<RunHistoryRecord>,
 }
 
