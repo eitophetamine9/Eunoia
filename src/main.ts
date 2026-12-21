@@ -1,11 +1,19 @@
 import "./styles/main.css";
 import { AuthService } from "./auth/service.ts";
 import { LocalStorageAccountStore } from "./auth/storage.ts";
+import type { CampaignSlotRecord } from "./auth/types.ts";
 import { CampaignManager } from "./campaign/manager.ts";
 import { localBuildCalculator } from "./campaign/roster.ts";
 import { mountCampaignHub } from "./ui/campaignHub.ts";
 import { mountLandingPage } from "./ui/landing.ts";
-import { loadWasmBridge, type BuildCalculator, type CredentialHasher } from "./wasm/bridge.ts";
+import { mountWorldExplorer } from "./ui/worldExplorer.ts";
+import {
+  loadWasmBridge,
+  type BuildCalculator,
+  type CredentialHasher,
+  type WorldGenerator
+} from "./wasm/bridge.ts";
+import { localWorldGenerator } from "./world/engine.ts";
 
 const fallbackHasher: CredentialHasher = {
   validateCredentials() {
@@ -30,11 +38,15 @@ async function bootstrap(): Promise<void> {
   let wasmReady = false;
   let hasher: CredentialHasher = fallbackHasher;
   let calculator: BuildCalculator = localBuildCalculator;
+  let worldGenerator: WorldGenerator = localWorldGenerator;
+  let activeCleanup: (() => void) | null = null;
+  let activeSlotId: string | null = null;
 
   try {
     const bridge = await loadWasmBridge();
     hasher = bridge;
     calculator = bridge;
+    worldGenerator = bridge;
     wasmReady = true;
     wasmStatus = `WASM v${bridge.engineInfo.version} · ${bridge.engineInfo.assetCount} Assets`;
   } catch (err) {
@@ -45,28 +57,58 @@ async function bootstrap(): Promise<void> {
   const campaignManager = new CampaignManager(authService, calculator);
 
   const renderApp = (): void => {
+    if (activeCleanup) {
+      activeCleanup();
+      activeCleanup = null;
+    }
+
     const activeAccount = authService.getCurrentAccount();
-    if (activeAccount) {
-      mountCampaignHub(root, {
-        account: activeAccount,
+    if (!activeAccount) {
+      activeSlotId = null;
+      mountLandingPage(root, {
         wasmStatus,
-        manager: campaignManager,
-        calculator,
-        onAccountChanged: () => {},
-        onSignOut: () => {
-          authService.signOut();
+        wasmReady,
+        authService,
+        localAccountCount: store.listUsernames().length,
+        onAuthenticated: () => {
           renderApp();
         }
       });
       return;
     }
 
-    mountLandingPage(root, {
+    if (activeSlotId) {
+      const slot = activeAccount.activeCampaigns.find((s) => s.slotId === activeSlotId);
+      if (slot) {
+        activeCleanup = mountWorldExplorer(root, {
+          account: activeAccount,
+          slot,
+          manager: campaignManager,
+          worldGenerator,
+          onAccountChanged: () => {},
+          onExitToHub: () => {
+            activeSlotId = null;
+            renderApp();
+          }
+        });
+        return;
+      }
+      activeSlotId = null;
+    }
+
+    mountCampaignHub(root, {
+      account: activeAccount,
       wasmStatus,
-      wasmReady,
-      authService,
-      localAccountCount: store.listUsernames().length,
-      onAuthenticated: () => {
+      manager: campaignManager,
+      calculator,
+      onAccountChanged: () => {},
+      onLaunchCampaign: (slot: CampaignSlotRecord) => {
+        activeSlotId = slot.slotId;
+        renderApp();
+      },
+      onSignOut: () => {
+        activeSlotId = null;
+        authService.signOut();
         renderApp();
       }
     });
