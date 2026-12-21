@@ -1,6 +1,7 @@
 use eunioa_core::{
     assets::RAW_MANIFEST_JSON,
     auth::{hash_password, validate_credentials, verify_password, AuthError},
+    combat::{generate_scaled_enemy, resolve_dice_trigger, DiceRollRequest},
     engine_info,
     roster::{compute_build_stats, validate_custom_class, CustomClassSpec, RosterError},
     world::generate_chunk,
@@ -52,6 +53,19 @@ enum WasmCommand {
         starting_biome: String,
         cx: i32,
         cy: i32,
+    },
+    GenerateEnemy {
+        seed: u64,
+        #[serde(rename = "biomeId")]
+        biome_id: String,
+        difficulty: String,
+        #[serde(rename = "playerLevel")]
+        player_level: u32,
+        #[serde(rename = "spawnIndex")]
+        spawn_index: u32,
+    },
+    RollDiceTrigger {
+        request: DiceRollRequest,
     },
 }
 
@@ -207,6 +221,31 @@ fn execute_command(input: &str) -> String {
             serde_json::to_string(&WasmResponse {
                 ok: true,
                 data: Some(chunk),
+                error: None,
+            })
+            .unwrap_or_default()
+        }
+        WasmCommand::GenerateEnemy {
+            seed,
+            biome_id,
+            difficulty,
+            player_level,
+            spawn_index,
+        } => {
+            let enemy =
+                generate_scaled_enemy(seed, &biome_id, &difficulty, player_level, spawn_index);
+            serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(enemy),
+                error: None,
+            })
+            .unwrap_or_default()
+        }
+        WasmCommand::RollDiceTrigger { request } => {
+            let outcome = resolve_dice_trigger(&request);
+            serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(outcome),
                 error: None,
             })
             .unwrap_or_default()

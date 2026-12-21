@@ -36,6 +36,50 @@ export interface WorldChunk {
   pois: PoiPlacement[];
 }
 
+export type DiceTriggerKind =
+  | "true_crit"
+  | "companion_contract"
+  | "fate_breach"
+  | "relic_awakening"
+  | "cursed_bargain"
+  | "last_stand";
+
+export interface ScaledEnemySpec {
+  assetId: string;
+  label: string;
+  maxHp: number;
+  attack: number;
+  armor: number;
+  speedTenths: number;
+  aggroRangeTenths: number;
+  expReward: number;
+  isElite: boolean;
+}
+
+export interface DiceRollRequest {
+  trigger: DiceTriggerKind;
+  seed: number;
+  modifier: number;
+  dc: number;
+}
+
+export interface DiceRollOutcome {
+  trigger: DiceTriggerKind;
+  dieAssetId: string;
+  dieSides: number;
+  rawRoll: number;
+  bonusDieSides: number | null;
+  bonusRoll: number | null;
+  modifier: number;
+  total: number;
+  dc: number;
+  success: boolean;
+  tier: string;
+  multiplierPct: number;
+  effectCode: string;
+  summary: string;
+}
+
 interface WasmResponse<T> {
   ok: boolean;
   data: T | null;
@@ -81,7 +125,22 @@ export interface WorldGenerator {
   generateChunk(seed: number, startingBiome: string, cx: number, cy: number): WorldChunk;
 }
 
-export interface EunioaWasmBridge extends CredentialHasher, BuildCalculator, WorldGenerator {
+export interface CombatOracle {
+  generateEnemy(
+    seed: number,
+    biomeId: string,
+    difficulty: string,
+    playerLevel: number,
+    spawnIndex: number
+  ): ScaledEnemySpec;
+  rollDiceTrigger(request: DiceRollRequest): DiceRollOutcome;
+}
+
+export interface EunioaWasmBridge
+  extends CredentialHasher,
+    BuildCalculator,
+    WorldGenerator,
+    CombatOracle {
   engineInfo: EngineInfo;
   rawManifestJson: string;
   dispatch<T>(command: Record<string, unknown>): WasmResponse<T>;
@@ -185,6 +244,36 @@ export async function loadWasmBridge(url = "/wasm/eunioa_wasm.wasm"): Promise<Eu
       });
       if (!res.ok || res.data === null) {
         throw new Error(res.error ?? "chunk_generation_failed");
+      }
+      return res.data;
+    },
+    generateEnemy(
+      seed: number,
+      biomeId: string,
+      difficulty: string,
+      playerLevel: number,
+      spawnIndex: number
+    ) {
+      const res = dispatch<ScaledEnemySpec>({
+        op: "generateEnemy",
+        seed,
+        biomeId,
+        difficulty,
+        playerLevel,
+        spawnIndex
+      });
+      if (!res.ok || res.data === null) {
+        throw new Error(res.error ?? "enemy_generation_failed");
+      }
+      return res.data;
+    },
+    rollDiceTrigger(request: DiceRollRequest) {
+      const res = dispatch<DiceRollOutcome>({
+        op: "rollDiceTrigger",
+        request
+      });
+      if (!res.ok || res.data === null) {
+        throw new Error(res.error ?? "dice_roll_failed");
       }
       return res.data;
     }

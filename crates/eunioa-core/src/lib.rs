@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod auth;
 pub mod campaign;
+pub mod combat;
 pub mod roster;
 pub mod world;
 
