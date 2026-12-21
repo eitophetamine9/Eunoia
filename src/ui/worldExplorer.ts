@@ -1,12 +1,20 @@
-import { getAsset, probeSpriteSheet, type AssetEntry } from "../assets/manifest.ts";
+import {
+  getAsset,
+  probeSpriteSheet,
+  renderPlaceholderSvg,
+  type AssetEntry
+} from "../assets/manifest.ts";
 import type { AccountRecord, CampaignSlotRecord } from "../auth/types.ts";
 import type { CampaignManager } from "../campaign/manager.ts";
-import { getBiomeName, getClassName, SKILL_POOL, STARTER_CLASSES } from "../campaign/roster.ts";
-import type { WorldGenerator } from "../wasm/bridge.ts";
+import { getBiomeName, getClassName, SKILL_POOL } from "../campaign/roster.ts";
+import type { CombatOracle, DiceRollOutcome, WorldGenerator } from "../wasm/bridge.ts";
+import { expForNextLevel } from "../world/combatOracle.ts";
 import {
+  BASIC_STRIKE_STAMINA,
   CHUNK_SIZE,
-  DASH_COOLDOWN_SEC,
   DASH_STAMINA_COST,
+  PRIMARY_SKILL_STAMINA,
+  TACTICAL_SKILL_STAMINA,
   TILE_PX,
   tileKey,
   WorldSimulation,
@@ -18,6 +26,7 @@ export interface WorldExplorerProps {
   slot: CampaignSlotRecord;
   manager: CampaignManager;
   worldGenerator: WorldGenerator;
+  combatOracle: CombatOracle;
   onAccountChanged: (nextAccount: AccountRecord) => void;
   onExitToHub: (nextAccount: AccountRecord) => void;
 }
@@ -154,13 +163,63 @@ function drawManifestToken(
   ctx.restore();
 }
 
+function renderDiceBannerHtml(outcome: DiceRollOutcome): string {
+  const mainDie = getAsset(outcome.dieAssetId);
+  const bonusDie = outcome.bonusDieSides ? getAsset(`dice_d${outcome.bonusDieSides}`) : undefined;
+  const tierColors =
+    outcome.tier === "critical_success"
+      ? "border-amber-400 bg-amber-950/90 text-amber-100"
+      : outcome.tier === "success"
+        ? "border-emerald-400/80 bg-emerald-950/90 text-emerald-100"
+        : outcome.tier === "partial"
+          ? "border-sky-400/80 bg-sky-950/90 text-sky-100"
+          : "border-rose-500/80 bg-rose-950/90 text-rose-100";
+
+  const triggerLabel = outcome.trigger.replaceAll("_", " ").toUpperCase();
+  const mathDetail = `d${outcome.dieSides}(${outcome.rawRoll})${
+    outcome.modifier !== 0 ? ` + ${outcome.modifier}` : ""
+  } = ${outcome.total}${outcome.dc > 0 ? ` vs DC ${outcome.dc}` : ""}${
+    outcome.bonusRoll !== null && outcome.bonusDieSides !== null
+      ? ` · d${outcome.bonusDieSides}(${outcome.bonusRoll})`
+      : ""
+  }`;
+
+  return `
+    <div class="flex items-center gap-3 rounded-xl border px-3.5 py-2.5 shadow-2xl backdrop-blur ${tierColors}">
+      <div class="flex shrink-0 items-center gap-1">
+        ${mainDie ? renderPlaceholderSvg(mainDie, 34) : ""}
+        ${bonusDie ? renderPlaceholderSvg(bonusDie, 24) : ""}
+      </div>
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[10px] font-bold tracking-widest uppercase">${escapeHtml(triggerLabel)}</span>
+          <span class="rounded bg-black/35 px-1.5 py-0.5 font-mono text-[10px] font-bold">${escapeHtml(mathDetail)}</span>
+        </div>
+        <p class="mt-0.5 text-xs leading-snug">${escapeHtml(outcome.summary)}</p>
+      </div>
+    </div>
+  `;
+}
+
 export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerProps): () => void {
   let account = props.account;
-  const sim = new WorldSimulation(props.slot, props.worldGenerator);
+  const sim = new WorldSimulation(props.slot, props.worldGenerator, props.combatOracle);
   const spriteCache = new Map<string, HTMLImageElement | null>();
 
   const preloadIds = [
     props.slot.raceId,
+    "enemy_ash_cultist",
+    "enemy_hollow_sentinel",
+    "enemy_veil_stalker",
+    "enemy_dusk_archer",
+    "enemy_iron_husk",
+    "enemy_forge_golem",
+    "enemy_bog_raider",
+    "enemy_hex_totem_bearer",
+    "companion_oathbound_knight",
+    "companion_moon_hound",
+    "companion_runesmith_apprentice",
+    "companion_bog_wisp",
     "hazard_void_sigil",
     "hazard_briar_snare",
     "hazard_molten_fissure",
@@ -182,19 +241,15 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     }
   }
 
-  const starterClass = STARTER_CLASSES.find((c) => c.id === props.slot.classId);
-  const primarySkillId =
-    props.slot.customClass?.primarySkill ?? starterClass?.primarySkill ?? "stagger_cleave";
-  const tacticalSkillId =
-    props.slot.customClass?.tacticalSkill ?? starterClass?.tacticalSkill ?? "shield_guard";
   const primarySkillName =
-    SKILL_POOL.find((s) => s.id === primarySkillId)?.name ?? "Primary Skill";
+    SKILL_POOL.find((s) => s.id === sim.primarySkillId)?.name ?? "Primary Skill";
   const tacticalSkillName =
-    SKILL_POOL.find((s) => s.id === tacticalSkillId)?.name ?? "Tactical Skill";
+    SKILL_POOL.find((s) => s.id === sim.tacticalSkillId)?.name ?? "Tactical Skill";
 
   let drawerOpen = window.innerWidth >= 1024;
   let lastSavedLabel = "Synced";
   let lastAutoSaveMs = performance.now();
+  let lastRenderedDiceMs = 0;
   let cameraX = sim.playerX * TILE_PX;
   let cameraY = sim.playerY * TILE_PX;
   let rafId = 0;
@@ -224,7 +279,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
               </span>
             </div>
             <div class="flex flex-wrap items-center gap-x-2.5 text-[11px] text-zinc-400">
-              <span>${escapeHtml(getClassName(props.slot.classId, props.slot.customClass))} Lv ${props.slot.level}</span>
+              <span id="hud-level">${escapeHtml(getClassName(props.slot.classId, props.slot.customClass))} Lv ${sim.slot.level}</span>
               <span id="hud-coords" class="font-mono">(${Math.floor(sim.playerX)}, ${Math.floor(sim.playerY)})</span>
               <span class="hidden font-mono text-zinc-500 sm:inline">Seed #${props.slot.seed}</span>
             </div>
@@ -269,21 +324,28 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
       <div class="relative flex min-h-0 flex-1 overflow-hidden">
         <div id="world-viewport" class="relative flex-1 overflow-hidden bg-zinc-950">
-          <canvas id="world-canvas" class="block h-full w-full"></canvas>
+          <canvas id="world-canvas" class="block h-full w-full cursor-crosshair"></canvas>
+
+          <div
+            id="dice-banner"
+            class="pointer-events-none absolute top-3 left-1/2 z-20 hidden w-[92%] max-w-md -translate-x-1/2"
+          ></div>
 
           <div
             id="poi-prompt"
-            class="pointer-events-none absolute top-3 left-1/2 hidden -translate-x-1/2 rounded-full border border-amber-400/50 bg-zinc-950/90 px-3.5 py-1 text-xs font-semibold text-amber-200 shadow-lg"
+            class="pointer-events-none absolute top-20 left-1/2 hidden -translate-x-1/2 rounded-full border border-amber-400/50 bg-zinc-950/90 px-3.5 py-1 text-xs font-semibold text-amber-200 shadow-lg"
           ></div>
 
-          <div class="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 rounded-lg border border-zinc-800/90 bg-zinc-950/80 px-3 py-1 text-[11px] text-zinc-400 lg:block">
+          <div class="pointer-events-none absolute bottom-3 left-4 hidden rounded-lg border border-zinc-800/90 bg-zinc-950/80 px-3 py-1.5 text-[11px] text-zinc-400 lg:block">
             <span class="font-mono text-zinc-200">WASD</span> Move &middot;
+            <span class="font-mono text-zinc-200">Click/J</span> Strike &middot;
+            <span class="font-mono text-zinc-200">1/2</span> Skills &middot;
             <span class="font-mono text-zinc-200">Space</span> Dash/Guard &middot;
             <span class="font-mono text-zinc-200">E</span> Interact &middot;
-            <span class="font-mono text-zinc-200">1/2</span> Skills
+            <span class="font-mono text-zinc-200">F</span> Fate Override
           </div>
 
-          <div class="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex items-end justify-between px-4 lg:bottom-4">
+          <div class="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex items-end justify-between px-3 sm:px-4 lg:bottom-4">
             <div
               id="virtual-joystick"
               class="pointer-events-auto relative flex h-28 w-28 touch-none items-center justify-center rounded-full border border-zinc-700/80 bg-zinc-900/65 shadow-xl backdrop-blur sm:h-32 sm:w-32 lg:hidden"
@@ -299,34 +361,48 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
               ></div>
             </div>
 
-            <div class="pointer-events-auto ml-auto flex flex-wrap items-center justify-end gap-2">
+            <div class="pointer-events-auto ml-auto grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
               <button
-                id="btn-interact"
+                id="btn-strike"
                 type="button"
-                class="rounded-xl border border-amber-500/50 bg-zinc-900/85 px-3 py-2.5 text-xs font-bold text-amber-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
+                class="rounded-xl border border-rose-500/60 bg-rose-950/75 px-3 py-2 text-xs font-bold text-rose-100 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
               >
-                Interact [E]
-              </button>
-              <button
-                id="btn-dash"
-                type="button"
-                class="rounded-xl border border-sky-500/50 bg-zinc-900/85 px-3 py-2.5 text-xs font-bold text-sky-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
-              >
-                Dash [Space]
+                Strike [J]
               </button>
               <button
                 id="btn-skill-1"
                 type="button"
-                class="hidden rounded-xl border border-zinc-700 bg-zinc-900/85 px-3 py-2.5 text-xs font-semibold text-zinc-200 shadow-lg backdrop-blur transition hover:border-amber-500/50 sm:inline-flex"
+                class="rounded-xl border border-amber-500/50 bg-zinc-900/85 px-2.5 py-2 text-xs font-semibold text-amber-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
               >
                 1: ${escapeHtml(primarySkillName)}
               </button>
               <button
                 id="btn-skill-2"
                 type="button"
-                class="hidden rounded-xl border border-zinc-700 bg-zinc-900/85 px-3 py-2.5 text-xs font-semibold text-zinc-200 shadow-lg backdrop-blur transition hover:border-amber-500/50 sm:inline-flex"
+                class="rounded-xl border border-violet-500/50 bg-zinc-900/85 px-2.5 py-2 text-xs font-semibold text-violet-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
               >
                 2: ${escapeHtml(tacticalSkillName)}
+              </button>
+              <button
+                id="btn-dash"
+                type="button"
+                class="rounded-xl border border-sky-500/50 bg-zinc-900/85 px-2.5 py-2 text-xs font-bold text-sky-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
+              >
+                Dash
+              </button>
+              <button
+                id="btn-interact"
+                type="button"
+                class="rounded-xl border border-emerald-500/50 bg-zinc-900/85 px-2.5 py-2 text-xs font-bold text-emerald-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
+              >
+                Interact [E]
+              </button>
+              <button
+                id="btn-fate"
+                type="button"
+                class="rounded-xl border border-yellow-500/50 bg-zinc-900/85 px-2.5 py-2 text-xs font-bold text-yellow-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
+              >
+                Fate [F]
               </button>
             </div>
           </div>
@@ -339,7 +415,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           } absolute inset-y-0 right-0 z-20 w-72 flex-col border-l border-zinc-800 bg-zinc-950/95 backdrop-blur lg:static lg:w-80"
         >
           <div class="flex items-center justify-between border-b border-zinc-800 px-3.5 py-2.5">
-            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">Exploration &amp; Combat Log</span>
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">Combat &amp; Fate Log</span>
             <button
               id="close-drawer-btn"
               type="button"
@@ -348,18 +424,18 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
               Close
             </button>
           </div>
-          <div class="border-b border-zinc-800/80 px-3.5 py-2.5 text-[11px] text-zinc-400">
+          <div class="space-y-1 border-b border-zinc-800/80 px-3.5 py-2.5 text-[11px] text-zinc-400">
             <div class="flex justify-between">
-              <span>EXP</span>
-              <span id="drawer-exp" class="font-mono text-zinc-200">${sim.slot.exp}</span>
+              <span>EXP / Next Lv</span>
+              <span id="drawer-exp" class="font-mono text-zinc-200">${sim.slot.exp} / ${expForNextLevel(sim.slot.level)}</span>
             </div>
-            <div class="mt-1 flex justify-between">
-              <span>Explored Tiles</span>
-              <span id="drawer-explored" class="font-mono text-zinc-200">${sim.exploredTiles.size}</span>
+            <div class="flex justify-between">
+              <span>ATK / AR / CRIT</span>
+              <span id="drawer-combat-stats" class="font-mono text-zinc-200">${sim.slot.stats.attack} / ${sim.slot.stats.armor} / ${sim.slot.stats.critSetup}</span>
             </div>
-            <div class="mt-1 flex justify-between">
+            <div class="flex justify-between">
               <span>Companions</span>
-              <span class="font-mono text-zinc-200">${sim.slot.companions.length}</span>
+              <span id="drawer-companions" class="font-mono text-emerald-300">${sim.slot.companions.length} / 2</span>
             </div>
           </div>
           <ul id="event-log-list" class="flex-1 space-y-2 overflow-y-auto p-3 text-xs"></ul>
@@ -372,6 +448,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   const viewport = container.querySelector<HTMLElement>("#world-viewport")!;
   const ctx = canvas.getContext("2d")!;
   const biomeEl = container.querySelector<HTMLElement>("#hud-biome")!;
+  const levelEl = container.querySelector<HTMLElement>("#hud-level")!;
   const coordsEl = container.querySelector<HTMLElement>("#hud-coords")!;
   const hpTextEl = container.querySelector<HTMLElement>("#hud-hp-text")!;
   const hpBarEl = container.querySelector<HTMLElement>("#hud-hp-bar")!;
@@ -379,34 +456,46 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   const stBarEl = container.querySelector<HTMLElement>("#hud-st-bar")!;
   const saveStatusEl = container.querySelector<HTMLElement>("#hud-save-status")!;
   const poiPromptEl = container.querySelector<HTMLElement>("#poi-prompt")!;
+  const diceBannerEl = container.querySelector<HTMLElement>("#dice-banner")!;
+  const strikeBtn = container.querySelector<HTMLButtonElement>("#btn-strike")!;
+  const skill1Btn = container.querySelector<HTMLButtonElement>("#btn-skill-1")!;
+  const skill2Btn = container.querySelector<HTMLButtonElement>("#btn-skill-2")!;
   const dashBtn = container.querySelector<HTMLButtonElement>("#btn-dash")!;
   const interactBtn = container.querySelector<HTMLButtonElement>("#btn-interact")!;
+  const fateBtn = container.querySelector<HTMLButtonElement>("#btn-fate")!;
   const drawerEl = container.querySelector<HTMLElement>("#event-drawer")!;
   const logListEl = container.querySelector<HTMLUListElement>("#event-log-list")!;
   const drawerExpEl = container.querySelector<HTMLElement>("#drawer-exp")!;
-  const drawerExploredEl = container.querySelector<HTMLElement>("#drawer-explored")!;
+  const drawerCombatStatsEl = container.querySelector<HTMLElement>("#drawer-combat-stats")!;
+  const drawerCompanionsEl = container.querySelector<HTMLElement>("#drawer-companions")!;
   const joystickEl = container.querySelector<HTMLElement>("#virtual-joystick")!;
   const puckEl = container.querySelector<HTMLElement>("#joystick-puck")!;
 
   const syncLogDom = (): void => {
-    drawerExpEl.textContent = String(sim.slot.exp);
-    drawerExploredEl.textContent = String(sim.exploredTiles.size);
+    levelEl.textContent = `${getClassName(props.slot.classId, props.slot.customClass)} Lv ${sim.slot.level}`;
+    drawerExpEl.textContent = `${sim.slot.exp} / ${expForNextLevel(sim.slot.level)}`;
+    drawerCombatStatsEl.textContent = `${sim.slot.stats.attack} / ${sim.slot.stats.armor} / ${sim.slot.stats.critSetup}`;
+    drawerCompanionsEl.textContent = `${sim.slot.companions.length} / 2`;
     logListEl.innerHTML = sim.eventLog
       .map((entry) => {
         const tone =
-          entry.kind === "hazard"
-            ? "border-rose-500/40 bg-rose-950/30 text-rose-200"
-            : entry.kind === "discovery"
-              ? "border-amber-500/40 bg-amber-950/30 text-amber-200"
-              : entry.kind === "save"
-                ? "border-emerald-500/40 bg-emerald-950/30 text-emerald-200"
-                : "border-zinc-800 bg-zinc-900/70 text-zinc-300";
+          entry.kind === "dice"
+            ? "border-violet-400/60 bg-violet-950/45 text-violet-100"
+            : entry.kind === "combat"
+              ? "border-orange-500/40 bg-orange-950/30 text-orange-200"
+              : entry.kind === "hazard"
+                ? "border-rose-500/40 bg-rose-950/30 text-rose-200"
+                : entry.kind === "discovery"
+                  ? "border-amber-500/40 bg-amber-950/30 text-amber-200"
+                  : entry.kind === "save"
+                    ? "border-emerald-500/40 bg-emerald-950/30 text-emerald-200"
+                    : "border-zinc-800 bg-zinc-900/70 text-zinc-300";
         return `<li class="rounded-lg border px-2.5 py-2 leading-relaxed ${tone}">${escapeHtml(entry.text)}</li>`;
       })
       .join("");
   };
 
-  const persistAutoSave = (reason?: string): void => {
+  const persistAutoSave = (): void => {
     const res = props.manager.saveCampaignProgress(account, sim.snapshotSlot());
     if (res.ok) {
       account = res.account;
@@ -419,10 +508,6 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       });
       lastSavedLabel = `Saved ${timeLabel}`;
       saveStatusEl.textContent = lastSavedLabel;
-      if (reason) {
-        sim.pushLog("save", reason);
-        syncLogDom();
-      }
     }
   };
 
@@ -434,8 +519,11 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     syncLogDom();
   };
 
-  const triggerSkillPreview = (skillName: string): void => {
-    sim.pushLog("info", `${skillName} readied — full real-time combat executes in Section 5.`);
+  const triggerFate = (): void => {
+    const res = sim.performFateOverride();
+    if (res.shouldSave) {
+      persistAutoSave();
+    }
     syncLogDom();
   };
 
@@ -472,19 +560,47 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       if (sim.triggerDashGuard()) {
         syncLogDom();
       }
+    } else if (code === "KeyJ") {
+      e.preventDefault();
+      sim.performBasicStrike();
+      syncLogDom();
+    } else if (code === "Digit1") {
+      e.preventDefault();
+      sim.performPrimarySkill();
+      syncLogDom();
+    } else if (code === "Digit2") {
+      e.preventDefault();
+      sim.performTacticalSkill();
+      syncLogDom();
     } else if (code === "KeyE") {
       e.preventDefault();
       triggerInteract();
-    } else if (code === "Digit1") {
-      triggerSkillPreview(primarySkillName);
-    } else if (code === "Digit2") {
-      triggerSkillPreview(tacticalSkillName);
+    } else if (code === "KeyF") {
+      e.preventDefault();
+      triggerFate();
     }
   };
 
   const onKeyUp = (e: KeyboardEvent): void => {
     keysDown.delete(e.code);
   };
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button === 0) {
+      const rect = canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left - rect.width / 2 + cameraX;
+      const clickY = e.clientY - rect.top - rect.height / 2 + cameraY;
+      const dx = clickX / TILE_PX - sim.playerX;
+      const dy = clickY / TILE_PX - sim.playerY;
+      const len = Math.hypot(dx, dy);
+      if (len > 0.1) {
+        sim.facingX = dx / len;
+        sim.facingY = dy / len;
+      }
+      sim.performBasicStrike();
+      syncLogDom();
+    }
+  });
 
   const updateJoystick = (clientX: number, clientY: number): void => {
     const rect = joystickEl.getBoundingClientRect();
@@ -527,18 +643,26 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   });
   joystickEl.addEventListener("pointercancel", resetJoystick);
 
-  container.querySelector("#btn-dash")?.addEventListener("click", () => {
+  strikeBtn.addEventListener("click", () => {
+    sim.performBasicStrike();
+    syncLogDom();
+  });
+  skill1Btn.addEventListener("click", () => {
+    sim.performPrimarySkill();
+    syncLogDom();
+  });
+  skill2Btn.addEventListener("click", () => {
+    sim.performTacticalSkill();
+    syncLogDom();
+  });
+  dashBtn.addEventListener("click", () => {
     if (sim.triggerDashGuard()) {
       syncLogDom();
     }
   });
-  container.querySelector("#btn-interact")?.addEventListener("click", triggerInteract);
-  container
-    .querySelector("#btn-skill-1")
-    ?.addEventListener("click", () => triggerSkillPreview(primarySkillName));
-  container
-    .querySelector("#btn-skill-2")
-    ?.addEventListener("click", () => triggerSkillPreview(tacticalSkillName));
+  interactBtn.addEventListener("click", triggerInteract);
+  fateBtn.addEventListener("click", triggerFate);
+
   container.querySelector("#toggle-drawer-btn")?.addEventListener("click", () => {
     drawerOpen = !drawerOpen;
     updateDrawerVisibility();
@@ -598,6 +722,15 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     }
 
     ctx.globalAlpha = 1;
+    for (const enemy of sim.enemies) {
+      const dx = Math.floor(enemy.x) - ptx;
+      const dy = Math.floor(enemy.y) - pty;
+      if (Math.abs(dx) < half && Math.abs(dy) < half && sim.visibleTiles.has(tileKey(Math.floor(enemy.x), Math.floor(enemy.y)))) {
+        ctx.fillStyle = "#f43f5e";
+        ctx.fillRect(ox + (dx + half) * cell, oy + (dy + half) * cell, 3, 3);
+      }
+    }
+
     ctx.fillStyle = "#fde047";
     ctx.beginPath();
     ctx.arc(ox + mapSize / 2, oy + mapSize / 2, 3, 0, Math.PI * 2);
@@ -698,6 +831,9 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       const chunk = sim.getChunk(Number(cxStr), Number(cyStr));
 
       for (const hazard of chunk.hazards) {
+        if (sim.suppressedHazards.has(hazard.id)) {
+          continue;
+        }
         const tx = chunk.cx * CHUNK_SIZE + hazard.localX;
         const ty = chunk.cy * CHUNK_SIZE + hazard.localY;
         const key = tileKey(tx, ty);
@@ -739,12 +875,115 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       }
     }
 
+    for (const comp of sim.wanderingCompanions) {
+      if (comp.negotiated) {
+        continue;
+      }
+      const key = tileKey(Math.floor(comp.x), Math.floor(comp.y));
+      if (!sim.visibleTiles.has(key)) {
+        continue;
+      }
+      const sx = originScreenX + comp.x * TILE_PX;
+      const sy = originScreenY + comp.y * TILE_PX;
+      ctx.save();
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.7)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      drawManifestToken(ctx, getAsset(comp.companionId), spriteCache, sx, sy, 26, false);
+    }
+
+    for (const comp of sim.activeCompanions) {
+      const sx = originScreenX + comp.x * TILE_PX;
+      const sy = originScreenY + comp.y * TILE_PX;
+      ctx.save();
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.75)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      drawManifestToken(ctx, getAsset(comp.record.companionId), spriteCache, sx, sy, 24, false);
+    }
+
+    for (const enemy of sim.enemies) {
+      const key = tileKey(Math.floor(enemy.x), Math.floor(enemy.y));
+      if (!sim.visibleTiles.has(key)) {
+        continue;
+      }
+      const sx = originScreenX + enemy.x * TILE_PX;
+      const sy = originScreenY + enemy.y * TILE_PX;
+
+      if (!enemy.aggroed) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(244, 63, 94, 0.16)";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(sx, sy, enemy.aggroRange * TILE_PX, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (enemy.windupTimer > 0) {
+        const progress = 1 - enemy.windupTimer / 0.85;
+        ctx.save();
+        ctx.fillStyle = "rgba(244, 63, 94, 0.22)";
+        ctx.strokeStyle = "rgba(244, 63, 94, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 18 + progress * 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const tokenSize = enemy.isElite ? 34 : 26;
+      drawManifestToken(ctx, getAsset(enemy.assetId), spriteCache, sx, sy, tokenSize, false);
+
+      if (enemy.hitFlashTimer > 0) {
+        ctx.save();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.beginPath();
+        ctx.arc(sx, sy, tokenSize / 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      const barW = 28;
+      ctx.fillStyle = "#18181b";
+      ctx.fillRect(sx - barW / 2, sy - tokenSize / 2 - 8, barW, 4);
+      ctx.fillStyle = enemy.exposedTimer > 0 ? "#fb923c" : "#f43f5e";
+      ctx.fillRect(sx - barW / 2, sy - tokenSize / 2 - 8, barW * (enemy.hp / enemy.maxHp), 4);
+
+      if (enemy.exposedTimer > 0) {
+        ctx.fillStyle = "#fde047";
+        ctx.font = "700 8px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("EXPOSED", sx, sy - tokenSize / 2 - 12);
+      }
+    }
+
+    for (const fx of sim.strikeFeedbacks) {
+      const sx = originScreenX + fx.x * TILE_PX;
+      const sy = originScreenY + fx.y * TILE_PX;
+      ctx.save();
+      ctx.strokeStyle = fx.isCrit ? "rgba(250, 204, 21, 0.95)" : "rgba(226, 232, 240, 0.75)";
+      ctx.lineWidth = fx.isCrit ? 4 : 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, fx.radius * TILE_PX * 0.75, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const playerSx = originScreenX + sim.playerX * TILE_PX;
     const playerSy = originScreenY + sim.playerY * TILE_PX;
 
-    if (sim.dashTimer > 0) {
+    if (sim.isGuarding() || sim.invulnerableTimer > 0) {
       ctx.save();
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+      ctx.strokeStyle =
+        sim.invulnerableTimer > 0 ? "rgba(250, 204, 21, 0.9)" : "rgba(56, 189, 248, 0.85)";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(playerSx, playerSy, 19, 0, Math.PI * 2);
@@ -768,24 +1007,46 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     stTextEl.textContent = `${sim.slot.stats.stamina}/${sim.slot.stats.maxStamina}`;
     stBarEl.style.width = `${Math.round((sim.slot.stats.stamina / sim.slot.stats.maxStamina) * 100)}%`;
 
+    strikeBtn.disabled = sim.strikeCooldown > 0 || sim.staminaFloat < BASIC_STRIKE_STAMINA;
+    skill1Btn.disabled = sim.primaryCooldown > 0 || sim.staminaFloat < PRIMARY_SKILL_STAMINA;
+    skill1Btn.textContent =
+      sim.primaryCooldown > 0
+        ? `1: ${sim.primaryCooldown.toFixed(1)}s`
+        : `1: ${primarySkillName}`;
+    skill2Btn.disabled = sim.tacticalCooldown > 0 || sim.staminaFloat < TACTICAL_SKILL_STAMINA;
+    skill2Btn.textContent =
+      sim.tacticalCooldown > 0
+        ? `2: ${sim.tacticalCooldown.toFixed(1)}s`
+        : `2: ${tacticalSkillName}`;
     dashBtn.disabled = sim.dashCooldown > 0 || sim.staminaFloat < DASH_STAMINA_COST;
-    dashBtn.textContent =
-      sim.dashCooldown > 0
-        ? `Dash (${sim.dashCooldown.toFixed(1)}s)`
-        : `Dash [Space]`;
+    dashBtn.textContent = sim.dashCooldown > 0 ? `Dash ${sim.dashCooldown.toFixed(1)}s` : "Dash";
 
-    const nearby = sim.findNearestPoi();
-    if (nearby) {
+    const nearbyComp = sim.findNearestWanderingCompanion();
+    const nearbyPoi = sim.findNearestPoi();
+    if (nearbyComp) {
       interactBtn.disabled = false;
-      poiPromptEl.textContent = `[E] ${nearby.poi.label}${nearby.visited ? " (Claimed)" : ""}`;
+      poiPromptEl.textContent = `[E] Companion Contract (d20): ${nearbyComp.name}`;
+      poiPromptEl.classList.remove("hidden");
+    } else if (nearbyPoi) {
+      interactBtn.disabled = false;
+      poiPromptEl.textContent = `[E] ${nearbyPoi.poi.label}${nearbyPoi.visited ? " (Claimed)" : ""}`;
       poiPromptEl.classList.remove("hidden");
     } else {
       interactBtn.disabled = true;
       poiPromptEl.classList.add("hidden");
     }
 
-    if (sim.dashCooldown > DASH_COOLDOWN_SEC) {
-      sim.dashCooldown = DASH_COOLDOWN_SEC;
+    if (sim.lastDiceRoll) {
+      const ageMs = Date.now() - sim.lastDiceRoll.triggeredAtMs;
+      if (ageMs < 5500) {
+        if (lastRenderedDiceMs !== sim.lastDiceRoll.triggeredAtMs) {
+          lastRenderedDiceMs = sim.lastDiceRoll.triggeredAtMs;
+          diceBannerEl.innerHTML = renderDiceBannerHtml(sim.lastDiceRoll.outcome);
+        }
+        diceBannerEl.classList.remove("hidden");
+      } else {
+        diceBannerEl.classList.add("hidden");
+      }
     }
 
     rafId = requestAnimationFrame(renderFrame);

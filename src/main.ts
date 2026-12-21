@@ -10,9 +10,11 @@ import { mountWorldExplorer } from "./ui/worldExplorer.ts";
 import {
   loadWasmBridge,
   type BuildCalculator,
+  type CombatOracle,
   type CredentialHasher,
   type WorldGenerator
 } from "./wasm/bridge.ts";
+import { localCombatOracle } from "./world/combatOracle.ts";
 import { localWorldGenerator } from "./world/engine.ts";
 
 const fallbackHasher: CredentialHasher = {
@@ -39,6 +41,7 @@ async function bootstrap(): Promise<void> {
   let hasher: CredentialHasher = fallbackHasher;
   let calculator: BuildCalculator = localBuildCalculator;
   let worldGenerator: WorldGenerator = localWorldGenerator;
+  let combatOracle: CombatOracle = localCombatOracle;
   let activeCleanup: (() => void) | null = null;
   let activeSlotId: string | null = null;
 
@@ -47,6 +50,7 @@ async function bootstrap(): Promise<void> {
     hasher = bridge;
     calculator = bridge;
     worldGenerator = bridge;
+    combatOracle = bridge;
     wasmReady = true;
     wasmStatus = `WASM v${bridge.engineInfo.version} · ${bridge.engineInfo.assetCount} Assets`;
   } catch (err) {
@@ -85,6 +89,7 @@ async function bootstrap(): Promise<void> {
           slot,
           manager: campaignManager,
           worldGenerator,
+          combatOracle,
           onAccountChanged: () => {},
           onExitToHub: () => {
             activeSlotId = null;
