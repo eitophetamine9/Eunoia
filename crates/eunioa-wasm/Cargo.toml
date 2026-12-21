@@ -1,0 +1,12 @@
+[package]
+name = "eunioa-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+eunioa-core = { path = "../eunioa-core" }
+serde_json = "1.0"
