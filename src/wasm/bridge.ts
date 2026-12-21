@@ -1,3 +1,5 @@
+import type { CharacterStats, CustomClassSpec } from "../auth/types.ts";
+
 export interface EngineInfo {
   name: string;
   version: string;
@@ -25,12 +27,28 @@ interface EunioaWasmExports extends WebAssembly.Exports {
 }
 
 export interface CredentialHasher {
-  validateCredentials(username: string, password: string): { ok: true; username: string } | { ok: false; error: string };
-  hashPassword(username: string, password: string, salt: string): { ok: true; hash: string } | { ok: false; error: string };
+  validateCredentials(
+    username: string,
+    password: string
+  ): { ok: true; username: string } | { ok: false; error: string };
+  hashPassword(
+    username: string,
+    password: string,
+    salt: string
+  ): { ok: true; hash: string } | { ok: false; error: string };
   verifyPassword(username: string, password: string, salt: string, expectedHash: string): boolean;
 }
 
-export interface EunioaWasmBridge extends CredentialHasher {
+export interface BuildCalculator {
+  computeBuildStats(
+    raceId: string,
+    classId: string,
+    customClass: CustomClassSpec | null
+  ): { ok: true; stats: CharacterStats } | { ok: false; error: string };
+  validateCustomClass(spec: CustomClassSpec): { ok: true } | { ok: false; error: string };
+}
+
+export interface EunioaWasmBridge extends CredentialHasher, BuildCalculator {
   engineInfo: EngineInfo;
   rawManifestJson: string;
   dispatch<T>(command: Record<string, unknown>): WasmResponse<T>;
@@ -104,6 +122,25 @@ export async function loadWasmBridge(url = "/wasm/eunioa_wasm.wasm"): Promise<Eu
         expectedHash
       });
       return res.ok && res.data === true;
+    },
+    computeBuildStats(raceId: string, classId: string, customClass: CustomClassSpec | null) {
+      const res = dispatch<CharacterStats>({
+        op: "computeBuildStats",
+        raceId,
+        classId,
+        customClass
+      });
+      if (res.ok && res.data !== null) {
+        return { ok: true, stats: res.data };
+      }
+      return { ok: false, error: res.error ?? "invalid_build" };
+    },
+    validateCustomClass(spec: CustomClassSpec) {
+      const res = dispatch<boolean>({ op: "validateCustomClass", spec });
+      if (res.ok && res.data === true) {
+        return { ok: true };
+      }
+      return { ok: false, error: res.error ?? "invalid_custom_class" };
     }
   };
 }

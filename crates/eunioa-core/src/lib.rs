@@ -1,5 +1,7 @@
 pub mod assets;
 pub mod auth;
+pub mod campaign;
+pub mod roster;
 
 use serde::{Deserialize, Serialize};
 

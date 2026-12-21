@@ -1,3 +1,5 @@
+export type DifficultyId = "wanderer" | "oathsworn" | "calamity";
+
 export interface AccountMilestones {
   customClassUnlocked: boolean;
   devUnlockCustomClass: boolean;
@@ -6,23 +8,71 @@ export interface AccountMilestones {
   totalRunsAttempted: number;
 }
 
-export interface CampaignSlotSummary {
+export interface WorldPosition {
+  x: number;
+  y: number;
+}
+
+export interface CharacterStats {
+  maxHp: number;
+  hp: number;
+  maxStamina: number;
+  stamina: number;
+  armor: number;
+  attack: number;
+  agility: number;
+  perception: number;
+  critSetup: number;
+  hazardResist: number;
+}
+
+export interface CustomClassSpec {
+  name: string;
+  vitality: number;
+  endurance: number;
+  guard: number;
+  might: number;
+  agility: number;
+  critSetup: number;
+  primarySkill: string;
+  tacticalSkill: string;
+}
+
+export interface CompanionRecord {
+  companionId: string;
+  name: string;
+  hp: number;
+  maxHp: number;
+  attack: number;
+}
+
+export interface CampaignSlotRecord {
   slotId: string;
+  campaignName: string;
   seed: number;
   biome: string;
+  position: WorldPosition;
   raceId: string;
   classId: string;
+  customClass: CustomClassSpec | null;
+  companions: CompanionRecord[];
+  stats: CharacterStats;
   level: number;
   exp: number;
-  difficulty: string;
+  difficulty: DifficultyId;
+  bossesDefeated: string[];
+  createdAtMs: number;
   updatedAtMs: number;
 }
 
 export interface RunHistoryRecord {
   runId: string;
+  campaignName: string;
   seed: number;
   raceId: string;
   classId: string;
+  classLabel: string;
+  difficulty: DifficultyId;
   outcome: string;
   bossesDefeated: string[];
   finalLevel: number;
@@ -36,7 +86,7 @@ export interface AccountRecord {
   passwordHash: string;
   createdAtMs: number;
   milestones: AccountMilestones;
-  activeCampaigns: CampaignSlotSummary[];
+  activeCampaigns: CampaignSlotRecord[];
   runHistory: RunHistoryRecord[];
 }
 
