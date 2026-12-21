@@ -4,6 +4,12 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — S5: Real-Time Combat & Dice Triggers (#9, PR #10)
+- Added Rust combat and dice trigger engine (`crates/eunioa-core/src/combat.rs`) with deterministic damage/armor/guard math, difficulty + player-level enemy scaling, and seeded D&D dice resolvers for `True Crit (d12)`, `Companion Contract (d20)`, `Fate Breach (d20+d6)`, `Relic Awakening / Cursed Bargain (d8)`, and `Last Stand (d20)` exposed via `crates/eunioa-wasm`.
+- Integrated cooldown- and stamina-governed real-time combat (`Basic Strike`, `Primary Skill`, `Tactical Skill`, `Dash/Guard`, `Fate Override`), enemy aggro/telegraphs, EXP leveling, and persistent companion combat AI into `src/world/engine.ts`.
+- Upgraded `src/ui/worldExplorer.ts` with enemy aggro/telegraph/exposed rendering, wandering/bound companion tokens, click-to-strike + mobile combat controls, and the live **D&D Dice Roll Banner** wired to manifest die assets.
+- Expanded unit tests (`npm test`: 17 Rust + 12 TypeScript tests passing).
+
 ### Added — S4: Open World, Controls & Placeholders (#7, PR #8)
 - Added seeded Rust procedural biome chunk generator (`crates/eunioa-core/src/world.rs`) and WASM `generateChunk` command spanning all 4 interconnected biomes (Ashen Citadel, Whispering Glade, Sunken Forge, Fetid Mire) with passable corridors, hazards, shrines, campfires, relic caches, and Boss Sanctum Gates.
 - Implemented real-time open-world simulation (`src/world/engine.ts`) with deliberate movement speed, wall-sliding collision, deterministic stamina Dash/Guard, hazard resistance mitigation, perception-scaled Fog-of-War, POI interactions, and isolated per-campaign auto-save (`CampaignManager.saveCampaignProgress`).
