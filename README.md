@@ -12,10 +12,11 @@
 - **Decoupled Asset Manifest:** All visuals route through `assets/manifest.json` with crisp SVG placeholders that automatically swap to `.png` sprite sheets when added.
 
 ## Repository Structure
-- `crates/eunioa-core` — Pure Rust game engine, asset manifest schema, and unit tests.
-- `crates/eunioa-wasm` — `wasm32-unknown-unknown` WebAssembly `cdylib` bridge.
+- `crates/eunioa-core` — Pure Rust game engine, asset manifest schema, salted SHA-256 auth core, and unit tests.
+- `crates/eunioa-wasm` — `wasm32-unknown-unknown` WebAssembly `cdylib` and JSON command bridge.
 - `assets/manifest.json` — Centralized sprite, tileset, UI icon, and D&D dice manifest.
-- `src/` — TypeScript + Tailwind CSS v4 frontend shell, WASM bridge, and placeholder renderer.
+- `src/auth/` — No-email `AccountStore` interface (`LocalStorageAccountStore`), `AuthService`, and Node unit tests.
+- `src/ui/` — Responsive landing page, race showcase, and authenticated session shell.
 - `scripts/build-wasm.mjs` — Compiles `eunioa-wasm` to `public/wasm/eunioa_wasm.wasm`.
 
 ## Development
@@ -27,14 +28,14 @@
 ### Commands
 ```bash
 npm install
-npm run test:rust
+npm test
 npm run dev
 npm run build
 ```
 
 ## Build Roadmap
 - [x] **S1 — Repo, Gitignore & Local Guide:** Cargo/WASM workspace, Vite + Tailwind CSS v4 shell, `.gitignore`, `assets/manifest.json`, local-only `pixel_art_guide.md`.
-- [ ] **S2 — Landing Page & No-Email Auth**
+- [x] **S2 — Landing Page & No-Email Auth:** Responsive landing page, Username + Password only auth with permanent-unrecoverability warning, salted Rust WASM hashing, `localStorage` account store, and unit tests.
 - [ ] **S3 — Campaign Slots, Roster & Milestones**
 - [ ] **S4 — Open World, Controls & Placeholders**
 - [ ] **S5 — Real-Time Combat & Dice Triggers**
