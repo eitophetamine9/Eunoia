@@ -5,6 +5,12 @@ export interface EngineInfo {
   assetCount: number;
 }
 
+interface WasmResponse<T> {
+  ok: boolean;
+  data: T | null;
+  error: string | null;
+}
+
 interface EunioaWasmExports extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
   alloc(len: number): number;
@@ -13,13 +19,24 @@ interface EunioaWasmExports extends WebAssembly.Exports {
   engine_info_len(): number;
   manifest_ptr(): number;
   manifest_len(): number;
+  dispatch_command(ptr: number, len: number): number;
+  last_response_ptr(): number;
+  last_response_len(): number;
 }
 
-export interface EunioaWasmBridge {
+export interface CredentialHasher {
+  validateCredentials(username: string, password: string): { ok: true; username: string } | { ok: false; error: string };
+  hashPassword(username: string, password: string, salt: string): { ok: true; hash: string } | { ok: false; error: string };
+  verifyPassword(username: string, password: string, salt: string, expectedHash: string): boolean;
+}
+
+export interface EunioaWasmBridge extends CredentialHasher {
   engineInfo: EngineInfo;
   rawManifestJson: string;
+  dispatch<T>(command: Record<string, unknown>): WasmResponse<T>;
 }
 
+const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 function readUtf8(memory: WebAssembly.Memory, ptr: number, len: number): string {
@@ -47,8 +64,46 @@ export async function loadWasmBridge(url = "/wasm/eunioa_wasm.wasm"): Promise<Eu
   const infoRaw = readUtf8(exports.memory, exports.engine_info_ptr(), exports.engine_info_len());
   const rawManifestJson = readUtf8(exports.memory, exports.manifest_ptr(), exports.manifest_len());
 
+  const dispatch = <T>(command: Record<string, unknown>): WasmResponse<T> => {
+    const payload = encoder.encode(JSON.stringify(command));
+    const ptr = exports.alloc(payload.length);
+    try {
+      new Uint8Array(exports.memory.buffer, ptr, payload.length).set(payload);
+      exports.dispatch_command(ptr, payload.length);
+      const raw = readUtf8(exports.memory, exports.last_response_ptr(), exports.last_response_len());
+      return JSON.parse(raw) as WasmResponse<T>;
+    } finally {
+      exports.dealloc(ptr, payload.length);
+    }
+  };
+
   return {
     engineInfo: JSON.parse(infoRaw) as EngineInfo,
-    rawManifestJson
+    rawManifestJson,
+    dispatch,
+    validateCredentials(username: string, password: string) {
+      const res = dispatch<string>({ op: "validateCredentials", username, password });
+      if (res.ok && res.data !== null) {
+        return { ok: true, username: res.data };
+      }
+      return { ok: false, error: res.error ?? "invalid_credentials" };
+    },
+    hashPassword(username: string, password: string, salt: string) {
+      const res = dispatch<string>({ op: "hashPassword", username, password, salt });
+      if (res.ok && res.data !== null) {
+        return { ok: true, hash: res.data };
+      }
+      return { ok: false, error: res.error ?? "hash_failed" };
+    },
+    verifyPassword(username: string, password: string, salt: string, expectedHash: string) {
+      const res = dispatch<boolean>({
+        op: "verifyPassword",
+        username,
+        password,
+        salt,
+        expectedHash
+      });
+      return res.ok && res.data === true;
+    }
   };
 }

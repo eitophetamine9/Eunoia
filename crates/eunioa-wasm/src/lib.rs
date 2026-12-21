@@ -1,13 +1,138 @@
-use eunioa_core::{assets::RAW_MANIFEST_JSON, engine_info};
+use eunioa_core::{
+    assets::RAW_MANIFEST_JSON,
+    auth::{hash_password, validate_credentials, verify_password, AuthError},
+    engine_info,
+};
+use serde::{Deserialize, Serialize};
 use std::alloc::{alloc as std_alloc, dealloc as std_dealloc, Layout};
+use std::cell::RefCell;
 use std::sync::OnceLock;
 
 static ENGINE_INFO_JSON: OnceLock<String> = OnceLock::new();
+
+thread_local! {
+    static LAST_RESPONSE: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+enum WasmCommand {
+    ValidateCredentials {
+        username: String,
+        password: String,
+    },
+    HashPassword {
+        username: String,
+        password: String,
+        salt: String,
+    },
+    VerifyPassword {
+        username: String,
+        password: String,
+        salt: String,
+        #[serde(rename = "expectedHash")]
+        expected_hash: String,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WasmResponse<T: Serialize> {
+    ok: bool,
+    data: Option<T>,
+    error: Option<String>,
+}
+
+fn error_code(err: AuthError) -> String {
+    match err {
+        AuthError::InvalidUsername => "invalid_username".to_string(),
+        AuthError::PasswordTooShort => "password_too_short".to_string(),
+        AuthError::PasswordTooLong => "password_too_long".to_string(),
+        AuthError::EmptySalt => "empty_salt".to_string(),
+        AuthError::DuplicateAccount => "duplicate_account".to_string(),
+        AuthError::InvalidCredentials => "invalid_credentials".to_string(),
+    }
+}
 
 fn cached_engine_info() -> &'static str {
     ENGINE_INFO_JSON.get_or_init(|| {
         serde_json::to_string(&engine_info()).expect("engine info serialization must succeed")
     })
+}
+
+fn set_response(json: String) {
+    LAST_RESPONSE.with(|buf| {
+        let mut vec = buf.borrow_mut();
+        vec.clear();
+        vec.extend_from_slice(json.as_bytes());
+    });
+}
+
+fn execute_command(input: &str) -> String {
+    let command: WasmCommand = match serde_json::from_str(input) {
+        Ok(cmd) => cmd,
+        Err(_) => {
+            return serde_json::to_string(&WasmResponse::<()> {
+                ok: false,
+                data: None,
+                error: Some("invalid_payload".to_string()),
+            })
+            .unwrap_or_default();
+        }
+    };
+
+    match command {
+        WasmCommand::ValidateCredentials { username, password } => {
+            match validate_credentials(&username, &password) {
+                Ok(clean_username) => serde_json::to_string(&WasmResponse {
+                    ok: true,
+                    data: Some(clean_username),
+                    error: None,
+                })
+                .unwrap_or_default(),
+                Err(err) => serde_json::to_string(&WasmResponse::<String> {
+                    ok: false,
+                    data: None,
+                    error: Some(error_code(err)),
+                })
+                .unwrap_or_default(),
+            }
+        }
+        WasmCommand::HashPassword {
+            username,
+            password,
+            salt,
+        } => match validate_credentials(&username, &password)
+            .and_then(|clean| hash_password(&clean, &password, &salt))
+        {
+            Ok(hash) => serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(hash),
+                error: None,
+            })
+            .unwrap_or_default(),
+            Err(err) => serde_json::to_string(&WasmResponse::<String> {
+                ok: false,
+                data: None,
+                error: Some(error_code(err)),
+            })
+            .unwrap_or_default(),
+        },
+        WasmCommand::VerifyPassword {
+            username,
+            password,
+            salt,
+            expected_hash,
+        } => {
+            let valid = verify_password(&username, &password, &salt, &expected_hash);
+            serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(valid),
+                error: None,
+            })
+            .unwrap_or_default()
+        }
+    }
 }
 
 #[no_mangle]
@@ -46,4 +171,32 @@ pub extern "C" fn manifest_ptr() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn manifest_len() -> usize {
     RAW_MANIFEST_JSON.len()
+}
+
+#[no_mangle]
+pub extern "C" fn dispatch_command(ptr: *const u8, len: usize) -> i32 {
+    if ptr.is_null() || len == 0 {
+        set_response("{\"ok\":false,\"data\":null,\"error\":\"empty_payload\"}".to_string());
+        return 1;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let input = match std::str::from_utf8(bytes) {
+        Ok(s) => s,
+        Err(_) => {
+            set_response("{\"ok\":false,\"data\":null,\"error\":\"invalid_utf8\"}".to_string());
+            return 1;
+        }
+    };
+    set_response(execute_command(input));
+    0
+}
+
+#[no_mangle]
+pub extern "C" fn last_response_ptr() -> *const u8 {
+    LAST_RESPONSE.with(|buf| buf.borrow().as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn last_response_len() -> usize {
+    LAST_RESPONSE.with(|buf| buf.borrow().len())
 }
