@@ -51,6 +51,7 @@ export interface CampaignSlotRecord {
   campaignName: string;
   seed: number;
   biome: string;
+  startingBiome?: string;
   position: WorldPosition;
   raceId: string;
   classId: string;
@@ -61,6 +62,8 @@ export interface CampaignSlotRecord {
   exp: number;
   difficulty: DifficultyId;
   bossesDefeated: string[];
+  visitedPois?: string[];
+  exploredTiles?: string[];
   createdAtMs: number;
   updatedAtMs: number;
 }

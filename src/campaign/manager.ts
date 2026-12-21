@@ -131,7 +131,8 @@ export class CampaignManager {
       campaignName: trimmedName,
       seed: cleanSeed,
       biome: input.biome,
-      position: { x: 0, y: 0 },
+      startingBiome: input.biome,
+      position: { x: 7, y: 7 },
       raceId: input.raceId,
       classId: input.classId,
       customClass: customSpec,
@@ -141,6 +142,8 @@ export class CampaignManager {
       exp: 0,
       difficulty: input.difficulty,
       bossesDefeated: [],
+      visitedPois: [],
+      exploredTiles: [],
       createdAtMs: nowMs,
       updatedAtMs: nowMs
     };
@@ -246,5 +249,34 @@ export class CampaignManager {
     };
     this.authService.saveAccount(nextAccount);
     return nextAccount;
+  }
+
+  saveCampaignProgress(
+    account: AccountRecord,
+    updatedSlot: CampaignSlotRecord,
+    nowMs = Date.now()
+  ): CampaignActionResult<CampaignSlotRecord> {
+    const exists = account.activeCampaigns.some((slot) => slot.slotId === updatedSlot.slotId);
+    if (!exists) {
+      return {
+        ok: false,
+        code: "slot_not_found",
+        message: mapCampaignError("slot_not_found")
+      };
+    }
+
+    const savedSlot: CampaignSlotRecord = {
+      ...updatedSlot,
+      updatedAtMs: nowMs
+    };
+
+    const nextAccount: AccountRecord = {
+      ...account,
+      activeCampaigns: account.activeCampaigns.map((slot) =>
+        slot.slotId === savedSlot.slotId ? savedSlot : slot
+      )
+    };
+    this.authService.saveAccount(nextAccount);
+    return { ok: true, data: savedSlot, account: nextAccount };
   }
 }
