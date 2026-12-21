@@ -4,6 +4,12 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — S3: Campaign Slots, Roster & Milestones (#5, PR #6)
+- Added Rust roster and campaign domain modules (`crates/eunioa-core/src/roster.rs`, `campaign.rs`) with deterministic race/class stat calculation, 10-point Custom Class validation, milestone unlock evaluation, and strict 5-active-campaign enforcement exposed via `crates/eunioa-wasm`.
+- Implemented `CampaignManager` and roster definitions (`src/campaign/`) managing up to 5 active campaign slots per account with Resume, Create New (disabled at 5/5), Abandon-to-Run-History, Delete, and per-account Dev Unlock toggle persistence.
+- Built the responsive **Campaign Select Hub**, **New Campaign Forge** (seed, biome, difficulty, 4 races, 4 starter classes, live deterministic stat preview, and Custom Class Builder), read-only **Run History**, and **Milestones & Settings** UI (`src/ui/campaignHub.ts`, `src/ui/campaignCreator.ts`).
+- Added linked tech stack badges to `README.md` and expanded unit test coverage (`npm test`: 11 Rust + 7 TypeScript tests passing).
+
 ### Added — S2: Landing Page & No-Email Auth (#3, PR #4)
 - Added salted SHA-256 credential hashing (4096 iterated rounds, constant-time verification) and account domain models in `crates/eunioa-core/src/auth.rs`, exposed via `dispatch_command` in `crates/eunioa-wasm`.
 - Implemented `AccountStore` interface (`LocalStorageAccountStore`) and `AuthService` (`src/auth/`) enforcing Username + Password only with no email/phone/recovery flow and mandatory unrecoverable-credentials acknowledgment.
