@@ -4,6 +4,12 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — S4: Open World, Controls & Placeholders (#7, PR #8)
+- Added seeded Rust procedural biome chunk generator (`crates/eunioa-core/src/world.rs`) and WASM `generateChunk` command spanning all 4 interconnected biomes (Ashen Citadel, Whispering Glade, Sunken Forge, Fetid Mire) with passable corridors, hazards, shrines, campfires, relic caches, and Boss Sanctum Gates.
+- Implemented real-time open-world simulation (`src/world/engine.ts`) with deliberate movement speed, wall-sliding collision, deterministic stamina Dash/Guard, hazard resistance mitigation, perception-scaled Fog-of-War, POI interactions, and isolated per-campaign auto-save (`CampaignManager.saveCampaignProgress`).
+- Built the responsive open-world viewport (`src/ui/worldExplorer.ts`) with manifest-driven placeholder tokens (auto-swapping to dropped-in `.png` sprites), minimap, desktop `WASD`/`Space`/`E`/`1-2` controls, mobile virtual joystick + thumb-friendly action bar, and collapsible exploration/combat log drawer.
+- Expanded unit tests (`npm test`: 14 Rust + 9 TypeScript tests passing).
+
 ### Added — S3: Campaign Slots, Roster & Milestones (#5, PR #6)
 - Added Rust roster and campaign domain modules (`crates/eunioa-core/src/roster.rs`, `campaign.rs`) with deterministic race/class stat calculation, 10-point Custom Class validation, milestone unlock evaluation, and strict 5-active-campaign enforcement exposed via `crates/eunioa-wasm`.
 - Implemented `CampaignManager` and roster definitions (`src/campaign/`) managing up to 5 active campaign slots per account with Resume, Create New (disabled at 5/5), Abandon-to-Run-History, Delete, and per-account Dev Unlock toggle persistence.

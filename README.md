@@ -20,12 +20,13 @@
 - **Decoupled Asset Manifest:** All visuals route through `assets/manifest.json` with crisp SVG placeholders that automatically swap to `.png` sprite sheets when added.
 
 ## Repository Structure
-- `crates/eunioa-core` — Pure Rust game engine: asset manifest schema, salted SHA-256 auth, race/class deterministic stats, custom class validation, 5-slot campaign core, and unit tests.
+- `crates/eunioa-core` — Pure Rust game engine: asset manifest schema, salted SHA-256 auth, race/class deterministic stats, custom class validation, 5-slot campaign core, seeded procedural world chunks, and unit tests.
 - `crates/eunioa-wasm` — `wasm32-unknown-unknown` WebAssembly `cdylib` and JSON command bridge.
 - `assets/manifest.json` — Centralized sprite, tileset, UI icon, and D&D dice manifest.
 - `src/auth/` — No-email `AccountStore` interface (`LocalStorageAccountStore`), `AuthService`, and Node unit tests.
-- `src/campaign/` — Multi-campaign slot manager, roster rules, custom class builder logic, and unit tests.
-- `src/ui/` — Responsive landing page, Campaign Select Hub, New Campaign Forge, Run History, and Milestones & Settings.
+- `src/campaign/` — Multi-campaign slot manager, roster rules, custom class builder logic, per-campaign auto-save, and unit tests.
+- `src/world/` — Real-time open-world simulation, perception-based fog-of-war, stamina dash/guard, POI interactions, and unit tests.
+- `src/ui/` — Responsive landing page, Campaign Select Hub, New Campaign Forge, Open-World Canvas with mobile virtual joystick & collapsible log drawer.
 - `scripts/build-wasm.mjs` — Compiles `eunioa-wasm` to `public/wasm/eunioa_wasm.wasm`.
 
 ## Development
@@ -46,6 +47,6 @@ npm run build
 - [x] **S1 — Repo, Gitignore & Local Guide:** Cargo/WASM workspace, Vite + Tailwind CSS v4 shell, `.gitignore`, `assets/manifest.json`, local-only `pixel_art_guide.md`.
 - [x] **S2 — Landing Page & No-Email Auth:** Responsive landing page, Username + Password only auth with permanent-unrecoverability warning, salted Rust WASM hashing, `localStorage` account store, and unit tests.
 - [x] **S3 — Campaign Slots, Roster & Milestones:** 5-slot Campaign Select Hub (Resume/Create/Abandon/Delete + read-only Run History), 4 races, 4 starter classes, milestone-locked Custom Class Builder, and per-account Dev Toggle in Settings.
-- [ ] **S4 — Open World, Controls & Placeholders**
+- [x] **S4 — Open World, Controls & Placeholders:** Real-time open-exploration canvas/camera, Rust WASM seeded procedural biome chunks & POIs, perception-scaled fog-of-war + minimap, desktop `WASD`/`Space`/`E` + mobile virtual joystick & collapsible log drawer, manifest placeholder sprites, and per-campaign auto-save.
 - [ ] **S5 — Real-Time Combat & Dice Triggers**
 - [ ] **S6 — Bosses & Run Loop**
