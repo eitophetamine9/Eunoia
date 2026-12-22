@@ -20,7 +20,7 @@ export interface CampaignHubProps {
   onSignOut: () => void;
 }
 
-type HubTab = "campaigns" | "create" | "history" | "settings" | "resume";
+type HubTab = "campaigns" | "create" | "history" | "settings";
 
 function escapeHtml(text: string): string {
   return text
@@ -43,85 +43,11 @@ function formatTimestamp(ms: number): string {
 export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps): void {
   let account = props.account;
   let activeTab: HubTab = "campaigns";
-  let resumedSlotId: string | null = null;
   let noticeMessage = "";
 
   const updateAccount = (next: AccountRecord): void => {
     account = next;
     props.onAccountChanged(next);
-  };
-
-  const renderResumeView = (slot: CampaignSlotRecord): string => {
-    const raceAsset = getAsset(slot.raceId);
-    const classAsset = getAsset(slot.classId);
-    const biomeAsset = getAsset(slot.biome);
-
-    return `
-      <div class="space-y-6">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">Active Campaign Staging</p>
-            <h2 class="font-serif text-2xl font-bold text-zinc-100">${escapeHtml(slot.campaignName)}</h2>
-          </div>
-          <button
-            id="return-hub-btn"
-            type="button"
-            class="rounded-lg border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-amber-500/60"
-          >
-            Return to Campaign Hub
-          </button>
-        </div>
-
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div class="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-            ${raceAsset ? renderPlaceholderSvg(raceAsset, 44) : ""}
-            ${classAsset ? renderPlaceholderSvg(classAsset, 44) : ""}
-            <div>
-              <div class="text-sm font-bold text-zinc-100">${escapeHtml(raceAsset?.label ?? slot.raceId)} ${escapeHtml(getClassName(slot.classId, slot.customClass))}</div>
-              <div class="text-xs text-amber-300">Level ${slot.level} &middot; ${slot.exp} EXP &middot; ${escapeHtml(slot.difficulty)}</div>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-            ${biomeAsset ? renderPlaceholderSvg(biomeAsset, 44) : ""}
-            <div>
-              <div class="text-sm font-bold text-zinc-100">${escapeHtml(getBiomeName(slot.biome))}</div>
-              <div class="font-mono text-xs text-zinc-400">Seed #${slot.seed} &middot; (${slot.position.x}, ${slot.position.y})</div>
-            </div>
-          </div>
-
-          <div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-            <div class="text-xs uppercase tracking-wider text-zinc-400">Companions Bound</div>
-            <div class="mt-1 text-lg font-bold text-zinc-100">${slot.companions.length}</div>
-            <div class="text-[11px] text-zinc-500">Recruited via Companion Contract (d20)</div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div class="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-            <div class="text-[11px] text-zinc-500">Health</div>
-            <div class="font-mono text-base font-bold text-rose-300">${slot.stats.hp} / ${slot.stats.maxHp}</div>
-          </div>
-          <div class="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-            <div class="text-[11px] text-zinc-500">Stamina</div>
-            <div class="font-mono text-base font-bold text-amber-300">${slot.stats.stamina} / ${slot.stats.maxStamina}</div>
-          </div>
-          <div class="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-            <div class="text-[11px] text-zinc-500">Armor / Attack</div>
-            <div class="font-mono text-base font-bold text-sky-300">${slot.stats.armor} AR &middot; ${slot.stats.attack} AT</div>
-          </div>
-          <div class="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-            <div class="text-[11px] text-zinc-500">Crit / Hazard Ward</div>
-            <div class="font-mono text-base font-bold text-lime-300">${slot.stats.critSetup} CR &middot; ${slot.stats.hazardResist}%</div>
-          </div>
-        </div>
-
-        <div class="rounded-xl border border-amber-500/30 bg-amber-950/20 p-5 text-sm text-zinc-300">
-          Campaign slot <span class="font-mono text-amber-300">${escapeHtml(slot.slotId)}</span> is loaded and ready.
-          Section 4 will launch the real-time open-exploration world canvas, procedural biome chunks, fog-of-war, and WASD / mobile virtual D-pad directly from this slot.
-        </div>
-      </div>
-    `;
   };
 
   const renderCampaignsTab = (): string => {
@@ -184,6 +110,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                         <span>HP ${slot.stats.hp}/${slot.stats.maxHp}</span>
                         <span>ST ${slot.stats.stamina}/${slot.stats.maxStamina}</span>
                         <span>Companions: ${slot.companions.length}</span>
+                        <span>Bosses: ${slot.bossesDefeated.length}/4</span>
                         <span>Saved ${escapeHtml(formatTimestamp(slot.updatedAtMs))}</span>
                       </div>
                     </div>
@@ -375,13 +302,6 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
 
   const render = (): void => {
     const slotsFull = account.activeCampaigns.length >= MAX_ACTIVE_CAMPAIGNS;
-    const resumedSlot = resumedSlotId
-      ? account.activeCampaigns.find((s) => s.slotId === resumedSlotId) ?? null
-      : null;
-
-    if (activeTab === "resume" && !resumedSlot) {
-      activeTab = "campaigns";
-    }
 
     container.innerHTML = `
       <div class="min-h-screen bg-zinc-950 text-zinc-100">
@@ -466,9 +386,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                 ? renderHistoryTab()
                 : activeTab === "settings"
                   ? renderSettingsTab()
-                  : activeTab === "resume" && resumedSlot
-                    ? renderResumeView(resumedSlot)
-                    : ""
+                  : ""
           }
         </main>
       </div>
@@ -570,12 +488,6 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
           render();
         }
       });
-    });
-
-    container.querySelector("#return-hub-btn")?.addEventListener("click", () => {
-      activeTab = "campaigns";
-      resumedSlotId = null;
-      render();
     });
 
     container

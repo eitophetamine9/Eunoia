@@ -28,6 +28,12 @@ export interface WorldExplorerProps {
   worldGenerator: WorldGenerator;
   combatOracle: CombatOracle;
   onAccountChanged: (nextAccount: AccountRecord) => void;
+  onRunFinished: (
+    nextAccount: AccountRecord,
+    finalSlot: CampaignSlotRecord,
+    outcome: "victory" | "defeat",
+    reason: string
+  ) => void;
   onExitToHub: (nextAccount: AccountRecord) => void;
 }
 
@@ -208,6 +214,10 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
   const preloadIds = [
     props.slot.raceId,
+    "boss_theodore",
+    "boss_reverie",
+    "boss_heathestium",
+    "boss_glukezy",
     "enemy_ash_cultist",
     "enemy_hollow_sentinel",
     "enemy_veil_stalker",
@@ -281,6 +291,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
             <div class="flex flex-wrap items-center gap-x-2.5 text-[11px] text-zinc-400">
               <span id="hud-level">${escapeHtml(getClassName(props.slot.classId, props.slot.customClass))} Lv ${sim.slot.level}</span>
               <span id="hud-coords" class="font-mono">(${Math.floor(sim.playerX)}, ${Math.floor(sim.playerY)})</span>
+              <span id="hud-compass" class="font-mono text-amber-300/90"></span>
               <span class="hidden font-mono text-zinc-500 sm:inline">Seed #${props.slot.seed}</span>
             </div>
           </div>
@@ -313,6 +324,16 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           </span>
 
           <button
+            id="conclude-victory-btn"
+            type="button"
+            class="${
+              sim.slot.bossesDefeated.length > 0 ? "inline-flex" : "hidden"
+            } rounded-lg border border-amber-400/60 bg-amber-500/20 px-2.5 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/30"
+          >
+            Claim Victory
+          </button>
+
+          <button
             id="toggle-drawer-btn"
             type="button"
             class="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-amber-500/50"
@@ -327,13 +348,27 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           <canvas id="world-canvas" class="block h-full w-full cursor-crosshair"></canvas>
 
           <div
+            id="boss-hud-bar"
+            class="pointer-events-none absolute top-3 left-1/2 z-20 hidden w-[92%] max-w-lg -translate-x-1/2 rounded-xl border border-rose-500/60 bg-zinc-950/92 px-4 py-2.5 shadow-2xl backdrop-blur"
+          >
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span id="boss-hud-name" class="font-serif font-bold text-rose-100"></span>
+              <span id="boss-hud-phase" class="rounded bg-rose-950 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-300 ring-1 ring-rose-500/50"></span>
+            </div>
+            <div class="mt-1.5 h-2.5 overflow-hidden rounded-full bg-zinc-800">
+              <div id="boss-hud-fill" class="h-full bg-gradient-to-r from-rose-600 to-amber-500 transition-all" style="width: 100%"></div>
+            </div>
+            <div id="boss-hud-hp" class="mt-1 text-right font-mono text-[10px] text-rose-200"></div>
+          </div>
+
+          <div
             id="dice-banner"
-            class="pointer-events-none absolute top-3 left-1/2 z-20 hidden w-[92%] max-w-md -translate-x-1/2"
+            class="pointer-events-none absolute top-20 left-1/2 z-20 hidden w-[92%] max-w-md -translate-x-1/2"
           ></div>
 
           <div
             id="poi-prompt"
-            class="pointer-events-none absolute top-20 left-1/2 hidden -translate-x-1/2 rounded-full border border-amber-400/50 bg-zinc-950/90 px-3.5 py-1 text-xs font-semibold text-amber-200 shadow-lg"
+            class="pointer-events-none absolute top-36 left-1/2 hidden -translate-x-1/2 rounded-full border border-amber-400/50 bg-zinc-950/90 px-3.5 py-1 text-xs font-semibold text-amber-200 shadow-lg"
           ></div>
 
           <div class="pointer-events-none absolute bottom-3 left-4 hidden rounded-lg border border-zinc-800/90 bg-zinc-950/80 px-3 py-1.5 text-[11px] text-zinc-400 lg:block">
@@ -450,6 +485,13 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   const biomeEl = container.querySelector<HTMLElement>("#hud-biome")!;
   const levelEl = container.querySelector<HTMLElement>("#hud-level")!;
   const coordsEl = container.querySelector<HTMLElement>("#hud-coords")!;
+  const compassEl = container.querySelector<HTMLElement>("#hud-compass")!;
+  const concludeBtn = container.querySelector<HTMLButtonElement>("#conclude-victory-btn")!;
+  const bossHudBar = container.querySelector<HTMLElement>("#boss-hud-bar")!;
+  const bossHudName = container.querySelector<HTMLElement>("#boss-hud-name")!;
+  const bossHudPhase = container.querySelector<HTMLElement>("#boss-hud-phase")!;
+  const bossHudFill = container.querySelector<HTMLElement>("#boss-hud-fill")!;
+  const bossHudHp = container.querySelector<HTMLElement>("#boss-hud-hp")!;
   const hpTextEl = container.querySelector<HTMLElement>("#hud-hp-text")!;
   const hpBarEl = container.querySelector<HTMLElement>("#hud-hp-bar")!;
   const stTextEl = container.querySelector<HTMLElement>("#hud-st-text")!;
@@ -685,6 +727,14 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     props.onExitToHub(account);
   });
 
+  concludeBtn.addEventListener("click", () => {
+    if (sim.concludeVictoryRun() && sim.runEnded) {
+      persistAutoSave();
+      cleanup();
+      props.onRunFinished(account, sim.snapshotSlot(), sim.runEnded.outcome, sim.runEnded.reason);
+    }
+  });
+
   const drawMinimap = (viewW: number): void => {
     const mapSize = 112;
     const pad = 12;
@@ -751,6 +801,12 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
     const prevLogLen = sim.eventLog.length;
     const biomeChanged = sim.step(inputX, inputY, dtSec);
+    if (sim.runEnded) {
+      persistAutoSave();
+      cleanup();
+      props.onRunFinished(account, sim.snapshotSlot(), sim.runEnded.outcome, sim.runEnded.reason);
+      return;
+    }
     if (biomeChanged) {
       persistAutoSave();
       syncLogDom();
@@ -965,6 +1021,68 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       }
     }
 
+    if (sim.activeBoss) {
+      const boss = sim.activeBoss;
+      const arenaSx = originScreenX + boss.arenaX * TILE_PX;
+      const arenaSy = originScreenY + boss.arenaY * TILE_PX;
+      ctx.save();
+      ctx.strokeStyle = "rgba(225, 29, 72, 0.55)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(arenaSx, arenaSy, boss.arenaRadius * TILE_PX, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      for (const zone of boss.zones) {
+        const zx = originScreenX + zone.x * TILE_PX;
+        const zy = originScreenY + zone.y * TILE_PX;
+        const zr = zone.radius * TILE_PX;
+        ctx.save();
+        const zoneColor =
+          zone.kind === "void_aoe"
+            ? "168, 85, 247"
+            : zone.kind === "molten_eruption" || zone.kind === "shockwave"
+              ? "249, 115, 22"
+              : "132, 204, 22";
+        ctx.fillStyle = `rgba(${zoneColor}, ${zone.telegraphTimer > 0 ? 0.18 : 0.42})`;
+        ctx.strokeStyle = `rgba(${zoneColor}, 0.9)`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(zx, zy, zr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const bsx = originScreenX + boss.x * TILE_PX;
+      const bsy = originScreenY + boss.y * TILE_PX;
+      if (boss.windupTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(251, 113, 133, 0.95)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(bsx, bsy, 34, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      drawManifestToken(ctx, getAsset(boss.spec.bossId), spriteCache, bsx, bsy, 46, false);
+      if (boss.exposedTimer > 0) {
+        ctx.fillStyle = "#fde047";
+        ctx.font = "700 9px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("EXPOSED · TRUE CRIT", bsx, bsy - 30);
+      }
+
+      bossHudBar.classList.remove("hidden");
+      bossHudName.textContent = `${boss.spec.name} (${boss.spec.raceLabel})`;
+      bossHudPhase.textContent = `Phase ${boss.phase}`;
+      bossHudFill.style.width = `${Math.round((boss.hp / boss.maxHp) * 100)}%`;
+      bossHudHp.textContent = `${boss.hp} / ${boss.maxHp} HP · ${boss.armor} AR`;
+    } else {
+      bossHudBar.classList.add("hidden");
+    }
+
     for (const fx of sim.strikeFeedbacks) {
       const sx = originScreenX + fx.x * TILE_PX;
       const sy = originScreenY + fx.y * TILE_PX;
@@ -1002,6 +1120,11 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
     biomeEl.textContent = getBiomeName(sim.currentBiome);
     coordsEl.textContent = `(${Math.floor(sim.playerX)}, ${Math.floor(sim.playerY)})`;
+    const compass = sim.nearestBossGateSummary();
+    compassEl.textContent =
+      compass.distance > 0 ? `Sanctum ${compass.dir} ${compass.distance}m` : compass.label;
+    concludeBtn.classList.toggle("hidden", sim.slot.bossesDefeated.length === 0 || sim.activeBoss !== null);
+    concludeBtn.classList.toggle("inline-flex", sim.slot.bossesDefeated.length > 0 && sim.activeBoss === null);
     hpTextEl.textContent = `${sim.slot.stats.hp}/${sim.slot.stats.maxHp}`;
     hpBarEl.style.width = `${Math.round((sim.slot.stats.hp / sim.slot.stats.maxHp) * 100)}%`;
     stTextEl.textContent = `${sim.slot.stats.stamina}/${sim.slot.stats.maxStamina}`;

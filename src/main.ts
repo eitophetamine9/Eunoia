@@ -1,11 +1,12 @@
 import "./styles/main.css";
 import { AuthService } from "./auth/service.ts";
 import { LocalStorageAccountStore } from "./auth/storage.ts";
-import type { CampaignSlotRecord } from "./auth/types.ts";
+import type { AccountRecord, CampaignSlotRecord, RunHistoryRecord } from "./auth/types.ts";
 import { CampaignManager } from "./campaign/manager.ts";
-import { localBuildCalculator } from "./campaign/roster.ts";
+import { isCustomClassUnlocked, localBuildCalculator } from "./campaign/roster.ts";
 import { mountCampaignHub } from "./ui/campaignHub.ts";
 import { mountLandingPage } from "./ui/landing.ts";
+import { mountRunSummary } from "./ui/runSummary.ts";
 import { mountWorldExplorer } from "./ui/worldExplorer.ts";
 import {
   loadWasmBridge,
@@ -29,6 +30,14 @@ const fallbackHasher: CredentialHasher = {
   }
 };
 
+interface PendingSummary {
+  account: AccountRecord;
+  finalSlot: CampaignSlotRecord;
+  archivedRun: RunHistoryRecord;
+  reason: string;
+  newlyUnlockedCustomClass: boolean;
+}
+
 async function bootstrap(): Promise<void> {
   const root = document.getElementById("app");
   if (!root) {
@@ -44,6 +53,7 @@ async function bootstrap(): Promise<void> {
   let combatOracle: CombatOracle = localCombatOracle;
   let activeCleanup: (() => void) | null = null;
   let activeSlotId: string | null = null;
+  let pendingSummary: PendingSummary | null = null;
 
   try {
     const bridge = await loadWasmBridge();
@@ -69,12 +79,29 @@ async function bootstrap(): Promise<void> {
     const activeAccount = authService.getCurrentAccount();
     if (!activeAccount) {
       activeSlotId = null;
+      pendingSummary = null;
       mountLandingPage(root, {
         wasmStatus,
         wasmReady,
         authService,
         localAccountCount: store.listUsernames().length,
         onAuthenticated: () => {
+          renderApp();
+        }
+      });
+      return;
+    }
+
+    if (pendingSummary) {
+      const summary = pendingSummary;
+      mountRunSummary(root, {
+        account: summary.account,
+        finalSlot: summary.finalSlot,
+        archivedRun: summary.archivedRun,
+        reason: summary.reason,
+        newlyUnlockedCustomClass: summary.newlyUnlockedCustomClass,
+        onReturnToHub: () => {
+          pendingSummary = null;
           renderApp();
         }
       });
@@ -91,6 +118,28 @@ async function bootstrap(): Promise<void> {
           worldGenerator,
           combatOracle,
           onAccountChanged: () => {},
+          onRunFinished: (latestAccount, finalSlot, outcome, reason) => {
+            const wasUnlocked = isCustomClassUnlocked(latestAccount.milestones);
+            const saved = campaignManager.saveCampaignProgress(latestAccount, finalSlot);
+            const accountToArchive = saved.ok ? saved.account : latestAccount;
+            const archived = campaignManager.archiveCampaign(
+              accountToArchive,
+              finalSlot.slotId,
+              outcome
+            );
+            activeSlotId = null;
+            if (archived.ok) {
+              const nowUnlocked = isCustomClassUnlocked(archived.account.milestones);
+              pendingSummary = {
+                account: archived.account,
+                finalSlot,
+                archivedRun: archived.data,
+                reason,
+                newlyUnlockedCustomClass: !wasUnlocked && nowUnlocked
+              };
+            }
+            renderApp();
+          },
           onExitToHub: () => {
             activeSlotId = null;
             renderApp();
@@ -113,6 +162,7 @@ async function bootstrap(): Promise<void> {
       },
       onSignOut: () => {
         activeSlotId = null;
+        pendingSummary = null;
         authService.signOut();
         renderApp();
       }
