@@ -1,4 +1,5 @@
 import type {
+  BossEncounterSpec,
   CombatOracle,
   DiceRollOutcome,
   DiceRollRequest,
@@ -314,6 +315,80 @@ export const localCombatOracle: CombatOracle = {
             : `Last Stand d20(${rawRoll}) + ${request.modifier} = ${total} vs DC ${dc}: Succumbed at Death's Door.`
         };
       }
+    }
+  },
+
+  getBossEncounter(biomeId: string, difficulty: string, playerLevel: number): BossEncounterSpec {
+    const diffPct = difficulty === "wanderer" ? 85 : difficulty === "calamity" ? 130 : 100;
+    const levelPct = 100 + Math.max(0, playerLevel - 1) * 16;
+    const scale = (base: number): number =>
+      Math.max(1, Math.floor((Math.floor((base * diffPct) / 100) * levelPct) / 100));
+
+    switch (biomeId) {
+      case "biome_whispering_glade":
+        return {
+          bossId: "boss_reverie",
+          name: "Reverie the Illusive Dark Elf",
+          raceLabel: "Elf",
+          biomeId,
+          roleSummary: "High-evasion skirmisher with shadow-steps, decoys, and flanking strikes",
+          maxHp: scale(185),
+          attack: scale(18),
+          armor: scale(8),
+          armorPhase2: scale(8),
+          speedTenths: 28,
+          phase2ThresholdPct: 65,
+          expReward: scale(180),
+          abilities: ["shadow_step", "decoy_split", "flank_strike"]
+        };
+      case "biome_sunken_forge":
+        return {
+          bossId: "boss_heathestium",
+          name: "Heathestium the Corrupt Dwarven King",
+          raceLabel: "Dwarf",
+          biomeId,
+          roleSummary: "Armored bruiser with seismic shockwaves, armor-break phase, and molten eruptions",
+          maxHp: scale(240),
+          attack: scale(21),
+          armor: scale(16),
+          armorPhase2: scale(7),
+          speedTenths: 18,
+          phase2ThresholdPct: 55,
+          expReward: scale(200),
+          abilities: ["shockwave_knockback", "armor_break", "molten_eruption"]
+        };
+      case "biome_fetid_mire":
+        return {
+          bossId: "boss_glukezy",
+          name: "Glukezy the Ancient Goblin Shaman",
+          raceLabel: "Goblin",
+          biomeId,
+          roleSummary: "Spirit ritualist deploying buff/debuff totems, hex zones, and frenzy chants",
+          maxHp: scale(195),
+          attack: scale(17),
+          armor: scale(9),
+          armorPhase2: scale(9),
+          speedTenths: 23,
+          phase2ThresholdPct: 60,
+          expReward: scale(190),
+          abilities: ["ritual_totem", "hex_zone", "frenzy_heal_chant"]
+        };
+      default:
+        return {
+          bossId: "boss_theodore",
+          name: "Theodore the Dark Mage",
+          raceLabel: "Human",
+          biomeId: "biome_ashen_citadel",
+          roleSummary: "Arcane controller conjuring AoE void zones, summons, and stamina-draining curses",
+          maxHp: scale(210),
+          attack: scale(19),
+          armor: scale(10),
+          armorPhase2: scale(10),
+          speedTenths: 21,
+          phase2ThresholdPct: 60,
+          expReward: scale(185),
+          abilities: ["void_aoe", "summon_cultist", "drain_curse"]
+        };
     }
   }
 };
