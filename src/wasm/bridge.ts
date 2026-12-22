@@ -80,6 +80,22 @@ export interface DiceRollOutcome {
   summary: string;
 }
 
+export interface BossEncounterSpec {
+  bossId: string;
+  name: string;
+  raceLabel: string;
+  biomeId: string;
+  roleSummary: string;
+  maxHp: number;
+  attack: number;
+  armor: number;
+  armorPhase2: number;
+  speedTenths: number;
+  phase2ThresholdPct: number;
+  expReward: number;
+  abilities: string[];
+}
+
 interface WasmResponse<T> {
   ok: boolean;
   data: T | null;
@@ -134,6 +150,7 @@ export interface CombatOracle {
     spawnIndex: number
   ): ScaledEnemySpec;
   rollDiceTrigger(request: DiceRollRequest): DiceRollOutcome;
+  getBossEncounter(biomeId: string, difficulty: string, playerLevel: number): BossEncounterSpec;
 }
 
 export interface EunioaWasmBridge
@@ -274,6 +291,18 @@ export async function loadWasmBridge(url = "/wasm/eunioa_wasm.wasm"): Promise<Eu
       });
       if (!res.ok || res.data === null) {
         throw new Error(res.error ?? "dice_roll_failed");
+      }
+      return res.data;
+    },
+    getBossEncounter(biomeId: string, difficulty: string, playerLevel: number) {
+      const res = dispatch<BossEncounterSpec>({
+        op: "getBossEncounter",
+        biomeId,
+        difficulty,
+        playerLevel
+      });
+      if (!res.ok || res.data === null) {
+        throw new Error(res.error ?? "boss_encounter_failed");
       }
       return res.data;
     }

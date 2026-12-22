@@ -1,6 +1,7 @@
 use eunioa_core::{
     assets::RAW_MANIFEST_JSON,
     auth::{hash_password, validate_credentials, verify_password, AuthError},
+    bosses::boss_for_biome,
     combat::{generate_scaled_enemy, resolve_dice_trigger, DiceRollRequest},
     engine_info,
     roster::{compute_build_stats, validate_custom_class, CustomClassSpec, RosterError},
@@ -66,6 +67,13 @@ enum WasmCommand {
     },
     RollDiceTrigger {
         request: DiceRollRequest,
+    },
+    GetBossEncounter {
+        #[serde(rename = "biomeId")]
+        biome_id: String,
+        difficulty: String,
+        #[serde(rename = "playerLevel")]
+        player_level: u32,
     },
 }
 
@@ -246,6 +254,19 @@ fn execute_command(input: &str) -> String {
             serde_json::to_string(&WasmResponse {
                 ok: true,
                 data: Some(outcome),
+                error: None,
+            })
+            .unwrap_or_default()
+        }
+        WasmCommand::GetBossEncounter {
+            biome_id,
+            difficulty,
+            player_level,
+        } => {
+            let boss = boss_for_biome(&biome_id, &difficulty, player_level);
+            serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(boss),
                 error: None,
             })
             .unwrap_or_default()
