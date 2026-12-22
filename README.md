@@ -20,13 +20,13 @@
 - **Decoupled Asset Manifest:** All visuals route through `assets/manifest.json` with crisp SVG placeholders that automatically swap to `.png` sprite sheets when added.
 
 ## Repository Structure
-- `crates/eunioa-core` — Pure Rust game engine: asset manifest schema, salted SHA-256 auth, race/class deterministic stats, custom class validation, 5-slot campaign core, seeded procedural world chunks, deterministic combat, enemy scaling, D&D dice triggers, and unit tests.
+- `crates/eunioa-core` — Pure Rust game engine: asset manifest schema, salted SHA-256 auth, race/class deterministic stats, custom class validation, 5-slot campaign core, seeded procedural world chunks, deterministic combat, enemy scaling, D&D dice triggers, 4 sovereign bosses, seeded RNG, and unit tests.
 - `crates/eunioa-wasm` — `wasm32-unknown-unknown` WebAssembly `cdylib` and JSON command bridge.
 - `assets/manifest.json` — Centralized sprite, tileset, UI icon, and D&D dice manifest.
 - `src/auth/` — No-email `AccountStore` interface (`LocalStorageAccountStore`), `AuthService`, and Node unit tests.
 - `src/campaign/` — Multi-campaign slot manager, roster rules, custom class builder logic, per-campaign auto-save, and unit tests.
-- `src/world/` — Real-time open-world & combat simulation, enemy aggro/telegraphs, EXP scaling, companion AI, targeted D&D dice triggers, and unit tests.
-- `src/ui/` — Responsive landing page, Campaign Select Hub, New Campaign Forge, Open-World Canvas with mobile virtual joystick, combat action bar, visual D&D dice banner, and collapsible log drawer.
+- `src/world/` — Real-time open-world & combat simulation, enemy aggro/telegraphs, EXP scaling, companion AI, targeted D&D dice triggers, 4 boss arenas with Phase 1/2 mechanics, and unit tests.
+- `src/ui/` — Responsive landing page, Campaign Select Hub, New Campaign Forge, Open-World Canvas (mobile virtual joystick, combat bar, boss HUD, visual D&D dice banner, collapsible log drawer), and Run Summary screen.
 - `scripts/build-wasm.mjs` — Compiles `eunioa-wasm` to `public/wasm/eunioa_wasm.wasm`.
 
 ## Development
@@ -49,4 +49,4 @@ npm run build
 - [x] **S3 — Campaign Slots, Roster & Milestones:** 5-slot Campaign Select Hub (Resume/Create/Abandon/Delete + read-only Run History), 4 races, 4 starter classes, milestone-locked Custom Class Builder, and per-account Dev Toggle in Settings.
 - [x] **S4 — Open World, Controls & Placeholders:** Real-time open-exploration canvas/camera, Rust WASM seeded procedural biome chunks & POIs, perception-scaled fog-of-war + minimap, desktop `WASD`/`Space`/`E` + mobile virtual joystick & collapsible log drawer, manifest placeholder sprites, and per-campaign auto-save.
 - [x] **S5 — Real-Time Combat & Dice Triggers:** Deterministic stamina/cooldown combat loop, biome-scaled enemy aggro/telegraph AI, EXP leveling, bound companion AI, and all 5 targeted D&D dice triggers (`True Crit d12`, `Companion Contract d20`, `Fate Breach d20+d6`, `Relic Awakening / Cursed Bargain d8`, `Last Stand d20`) with visual die feedback.
-- [ ] **S6 — Bosses & Run Loop**
+- [x] **S6 — Bosses & Run Loop:** Multi-phase boss arenas & AI for all 4 sovereigns (Theodore, Reverie, Heathestium, Glukezy), Sanctum compass, Run Summary screen (archives completed/fallen runs to read-only Run History, updates milestones, and frees active campaign slots), and seeded RNG + boss unit tests.

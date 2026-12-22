@@ -4,6 +4,12 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — S6: Bosses & Run Loop (#11, PR #12)
+- Added Rust boss pantheon and seeded RNG module (`crates/eunioa-core/src/bosses.rs`) with `GetBossEncounter` exposed via `crates/eunioa-wasm` for all 4 sovereigns (`Theodore the Dark Mage`, `Reverie the Illusive Dark Elf`, `Heathestium the Corrupt Dwarven King`, `Glukezy the Ancient Goblin Shaman`).
+- Implemented sealed boss arenas, Phase 1/Phase 2 transitions, sovereign abilities (void AoE/summons/curses, shadow-step/decoys, shockwaves/armor-break/molten eruptions, destroyable totems/hex zones/frenzy chants), and a HUD Sanctum compass in `src/world/engine.ts` and `src/ui/worldExplorer.ts`.
+- Built the **Run Summary Screen** (`src/ui/runSummary.ts`) handling victory and Death's Door defeat, archiving runs into read-only **Run History**, permanently unlocking the Custom Class milestone on completion, and freeing the active campaign slot.
+- Cleaned up unreachable S3 staging code in `src/ui/campaignHub.ts` and expanded unit tests (`npm test`: 19 Rust + 15 TypeScript tests passing).
+
 ### Added — S5: Real-Time Combat & Dice Triggers (#9, PR #10)
 - Added Rust combat and dice trigger engine (`crates/eunioa-core/src/combat.rs`) with deterministic damage/armor/guard math, difficulty + player-level enemy scaling, and seeded D&D dice resolvers for `True Crit (d12)`, `Companion Contract (d20)`, `Fate Breach (d20+d6)`, `Relic Awakening / Cursed Bargain (d8)`, and `Last Stand (d20)` exposed via `crates/eunioa-wasm`.
 - Integrated cooldown- and stamina-governed real-time combat (`Basic Strike`, `Primary Skill`, `Tactical Skill`, `Dash/Guard`, `Fate Override`), enemy aggro/telegraphs, EXP leveling, and persistent companion combat AI into `src/world/engine.ts`.
