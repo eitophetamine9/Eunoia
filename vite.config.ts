@@ -6,8 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 
 const ROOT_DIR = fileURLToPath(new URL(".", import.meta.url));
 
-const MIME_TYPES: Record<string, string> = {
-  ".json": "application/json; charset=utf-8",
+const IMAGE_MIME_TYPES: Record<string, string> = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".webp": "image/webp"
@@ -21,8 +20,9 @@ function eunioaAssetsPlugin(): Plugin {
       server.middlewares.use("/assets", (req, res, next) => {
         const cleanUrl = (req.url ?? "/").split("?")[0];
         const filePath = resolve(assetsDir, `.${cleanUrl}`);
-        if (filePath.startsWith(assetsDir) && existsSync(filePath) && statSync(filePath).isFile()) {
-          res.setHeader("Content-Type", MIME_TYPES[extname(filePath)] ?? "application/octet-stream");
+        const mime = IMAGE_MIME_TYPES[extname(filePath)];
+        if (mime && filePath.startsWith(assetsDir) && existsSync(filePath) && statSync(filePath).isFile()) {
+          res.setHeader("Content-Type", mime);
           createReadStream(filePath).pipe(res);
           return;
         }
