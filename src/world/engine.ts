@@ -1,6 +1,7 @@
 import type { CampaignSlotRecord, CompanionRecord } from "../auth/types.ts";
 import { getBiomeName, STARTER_CLASSES } from "../campaign/roster.ts";
 import type {
+  BossEncounterSpec,
   CombatOracle,
   DiceRollOutcome,
   DiceTriggerKind,
@@ -64,11 +65,56 @@ export interface EnemyEntity {
   aggroRange: number;
   expReward: number;
   isElite: boolean;
+  isBossMinion?: boolean;
+  isTotem?: boolean;
   aggroed: boolean;
   windupTimer: number;
   attackCooldown: number;
   exposedTimer: number;
   hitFlashTimer: number;
+}
+
+export interface BossArenaZone {
+  id: string;
+  kind: "void_aoe" | "molten_eruption" | "hex_zone" | "shockwave";
+  x: number;
+  y: number;
+  radius: number;
+  telegraphTimer: number;
+  activeTimer: number;
+  damage: number;
+  drainsStamina: boolean;
+  knockback: boolean;
+  triggered: boolean;
+}
+
+export interface ActiveBossState {
+  spec: BossEncounterSpec;
+  gatePoiId: string;
+  arenaX: number;
+  arenaY: number;
+  arenaRadius: number;
+  x: number;
+  y: number;
+  facingX: number;
+  facingY: number;
+  hp: number;
+  maxHp: number;
+  armor: number;
+  attack: number;
+  speed: number;
+  phase: 1 | 2;
+  abilityCooldown: number;
+  attackCooldown: number;
+  windupTimer: number;
+  exposedTimer: number;
+  hitFlashTimer: number;
+  zones: BossArenaZone[];
+}
+
+export interface RunEndedState {
+  outcome: "victory" | "defeat";
+  reason: string;
 }
 
 export interface WanderingCompanionEntity {
@@ -161,6 +207,19 @@ export const localWorldGenerator: WorldGenerator = {
       return state % max;
     };
 
+    const biomes = [
+      "biome_ashen_citadel",
+      "biome_whispering_glade",
+      "biome_sunken_forge",
+      "biome_fetid_mire"
+    ];
+    const startIdx = Math.max(0, biomes.indexOf(startingBiome));
+    let biomeId = startingBiome;
+    if (Math.abs(cx) >= 2 || Math.abs(cy) >= 2) {
+      const quad = cx >= 0 ? (cy < 0 ? 0 : 1) : cy >= 0 ? 2 : 3;
+      biomeId = biomes[(startIdx + quad) % 4];
+    }
+
     for (let y = 0; y < CHUNK_SIZE; y += 1) {
       for (let x = 0; x < CHUNK_SIZE; x += 1) {
         const idx = y * CHUNK_SIZE + x;
@@ -173,6 +232,9 @@ export const localWorldGenerator: WorldGenerator = {
         }
       }
     }
+
+    const isBossSanctum =
+      (Math.abs(cx) === 2 && cy === 0) || (cx === 0 && Math.abs(cy) === 2);
 
     const pois: PoiPlacement[] =
       cx === 0 && cy === 0
@@ -210,16 +272,27 @@ export const localWorldGenerator: WorldGenerator = {
               label: "Ancient Relic Cache"
             }
           ]
-        : [
-            {
-              id: `poi_${cx}_${cy}_cursed_altar`,
-              assetId: "poi_cursed_altar",
-              kind: "cursed_altar",
-              localX: 4,
-              localY: 4,
-              label: "Cursed Bargain Altar"
-            }
-          ];
+        : isBossSanctum
+          ? [
+              {
+                id: `poi_${cx}_${cy}_boss_gate`,
+                assetId: "poi_boss_gate",
+                kind: "boss_gate",
+                localX: 7,
+                localY: 7,
+                label: "Sealed Boss Sanctum Gate"
+              }
+            ]
+          : [
+              {
+                id: `poi_${cx}_${cy}_cursed_altar`,
+                assetId: "poi_cursed_altar",
+                kind: "cursed_altar",
+                localX: 4,
+                localY: 4,
+                label: "Cursed Bargain Altar"
+              }
+            ];
 
     const hazards: HazardPlacement[] = [
       {
@@ -235,7 +308,7 @@ export const localWorldGenerator: WorldGenerator = {
     return {
       cx,
       cy,
-      biomeId: startingBiome,
+      biomeId,
       size: CHUNK_SIZE,
       tiles,
       hazards,
@@ -274,6 +347,8 @@ export class WorldSimulation {
   visitedPois = new Set<string>();
   suppressedHazards = new Set<string>();
   enemies: EnemyEntity[] = [];
+  activeBoss: ActiveBossState | null = null;
+  runEnded: RunEndedState | null = null;
   wanderingCompanions: WanderingCompanionEntity[] = [];
   activeCompanions: ActiveCompanionRuntime[] = [];
   strikeFeedbacks: StrikeFeedback[] = [];
@@ -282,6 +357,7 @@ export class WorldSimulation {
   dirty = false;
   private nextEventId = 1;
   private diceCounter = 1;
+  private bossZoneCounter = 1;
 
   constructor(
     slot: CampaignSlotRecord,
@@ -351,8 +427,8 @@ export class WorldSimulation {
       text,
       timestampMs: nowMs
     });
-    if (this.eventLog.length > 50) {
-      this.eventLog.length = 50;
+    if (this.eventLog.length > 60) {
+      this.eventLog.length = 60;
     }
   }
 
@@ -404,6 +480,11 @@ export class WorldSimulation {
     this.spawnedChunks.add(key);
 
     const isOrigin = chunk.cx === 0 && chunk.cy === 0;
+    const isBossChunk = chunk.pois.some((p) => p.kind === "boss_gate");
+    if (isBossChunk) {
+      return;
+    }
+
     const candidateOffsets: [number, number][] = isOrigin
       ? [[13, 8]]
       : [
@@ -495,6 +576,12 @@ export class WorldSimulation {
   }
 
   isWalkable(wx: number, wy: number): boolean {
+    if (this.activeBoss) {
+      const distToArena = Math.hypot(wx - this.activeBoss.arenaX, wy - this.activeBoss.arenaY);
+      if (distToArena > this.activeBoss.arenaRadius - 0.3) {
+        return false;
+      }
+    }
     const radius = 0.28;
     const corners = [
       [wx - radius, wy - radius],
@@ -510,7 +597,7 @@ export class WorldSimulation {
   }
 
   triggerDashGuard(): boolean {
-    if (this.dashCooldown > 0 || this.staminaFloat < DASH_STAMINA_COST) {
+    if (this.runEnded || this.dashCooldown > 0 || this.staminaFloat < DASH_STAMINA_COST) {
       return false;
     }
     this.staminaFloat = Math.max(0, this.staminaFloat - DASH_STAMINA_COST);
@@ -540,6 +627,304 @@ export class WorldSimulation {
         `Level Up! Reached Level ${this.slot.level} (+10 Max HP, +5 Stamina, +2 Attack, +1 Armor).`
       );
     }
+  }
+
+  summonBossAtGate(poiId: string, biomeId: string, gateX: number, gateY: number): ActiveBossState | null {
+    if (this.activeBoss) {
+      return this.activeBoss;
+    }
+    const spec = this.combatOracle.getBossEncounter(
+      biomeId,
+      this.slot.difficulty,
+      this.slot.level
+    );
+    if (this.slot.bossesDefeated.includes(spec.bossId)) {
+      this.pushLog("info", `${spec.name} has already been vanquished in this campaign.`);
+      return null;
+    }
+
+    const boss: ActiveBossState = {
+      spec,
+      gatePoiId: poiId,
+      arenaX: gateX,
+      arenaY: gateY,
+      arenaRadius: 6.8,
+      x: gateX,
+      y: gateY - 1.4,
+      facingX: 0,
+      facingY: 1,
+      hp: spec.maxHp,
+      maxHp: spec.maxHp,
+      armor: spec.armor,
+      attack: spec.attack,
+      speed: spec.speedTenths / 10,
+      phase: 1,
+      abilityCooldown: 2.8,
+      attackCooldown: 1.4,
+      windupTimer: 0,
+      exposedTimer: 0,
+      hitFlashTimer: 0,
+      zones: []
+    };
+    this.activeBoss = boss;
+    this.pushLog("combat", `Sanctum unsealed! ${spec.name} (${spec.raceLabel}) enters the arena!`);
+    return boss;
+  }
+
+  private damageBoss(
+    baseAttack: number,
+    armorPierce: number,
+    canTrueCrit: boolean,
+    seedOverride?: number
+  ): { damage: number; defeated: boolean; trueCrit: DiceRollOutcome | null } {
+    const boss = this.activeBoss;
+    if (!boss) {
+      return { damage: 0, defeated: false, trueCrit: null };
+    }
+
+    let damage = calculateDeterministicDamage(baseAttack, boss.armor, armorPierce, false);
+    let trueCrit: DiceRollOutcome | null = null;
+
+    const toPlayerX = this.playerX - boss.x;
+    const toPlayerY = this.playerY - boss.y;
+    const len = Math.hypot(toPlayerX, toPlayerY);
+    const flanked =
+      len > 0.001 && (toPlayerX / len) * boss.facingX + (toPlayerY / len) * boss.facingY < -0.25;
+
+    if (canTrueCrit && this.slot.stats.critSetup >= 8 && (boss.exposedTimer > 0 || flanked)) {
+      const mod = Math.floor(this.slot.stats.critSetup / 4);
+      trueCrit = this.recordDiceRoll("true_crit", mod, 10, seedOverride);
+      damage = Math.max(2, Math.round((damage * trueCrit.multiplierPct) / 100));
+      if (trueCrit.effectCode === "sunder_stagger") {
+        boss.armor = Math.max(0, boss.armor - 2);
+        boss.windupTimer = 0;
+      } else if (trueCrit.effectCode === "stamina_surge") {
+        this.staminaFloat = Math.min(this.slot.stats.maxStamina, this.staminaFloat + 12);
+        this.slot.stats.stamina = Math.floor(this.staminaFloat);
+      }
+      boss.exposedTimer = 0;
+    }
+
+    boss.hp = Math.max(0, boss.hp - damage);
+    boss.hitFlashTimer = 0.2;
+    this.dirty = true;
+
+    const phase2Hp = Math.floor((boss.maxHp * boss.spec.phase2ThresholdPct) / 100);
+    if (boss.phase === 1 && boss.hp > 0 && boss.hp <= phase2Hp) {
+      this.enterBossPhase2(boss);
+    }
+
+    if (boss.hp <= 0) {
+      const defeatedSpec = boss.spec;
+      if (!this.slot.bossesDefeated.includes(defeatedSpec.bossId)) {
+        this.slot.bossesDefeated.push(defeatedSpec.bossId);
+      }
+      this.visitedPois.add(boss.gatePoiId);
+      this.enemies = this.enemies.filter((e) => !e.isBossMinion);
+      this.activeBoss = null;
+      this.slot.stats.hp = Math.min(
+        this.slot.stats.maxHp,
+        this.slot.stats.hp + Math.round(this.slot.stats.maxHp * 0.35)
+      );
+      this.pushLog(
+        "discovery",
+        `Calamity Vanquished! ${defeatedSpec.name} fell (+${defeatedSpec.expReward} EXP).`
+      );
+      this.awardExp(defeatedSpec.expReward);
+
+      if (this.slot.bossesDefeated.length >= 4) {
+        this.runEnded = {
+          outcome: "victory",
+          reason: "All four Calamities of Eunioa have been vanquished!"
+        };
+      }
+      return { damage, defeated: true, trueCrit };
+    }
+
+    this.pushLog(
+      "combat",
+      `Struck ${boss.spec.name} for ${damage} dmg (${boss.hp}/${boss.maxHp} HP).`
+    );
+    return { damage, defeated: false, trueCrit };
+  }
+
+  private enterBossPhase2(boss: ActiveBossState): void {
+    boss.phase = 2;
+    boss.armor = boss.spec.armorPhase2;
+
+    if (boss.spec.bossId === "boss_theodore") {
+      this.staminaFloat = Math.max(0, this.staminaFloat - 16);
+      this.slot.stats.stamina = Math.floor(this.staminaFloat);
+      this.spawnBossMinion(
+        boss,
+        "enemy_ash_cultist",
+        "Theodore's Cultist",
+        boss.x + 1.8,
+        boss.y + 1.0,
+        36,
+        11,
+        false
+      );
+      this.pushLog(
+        "combat",
+        "Phase 2: Theodore casts Void Siphon (-16 Stamina) and summons an Ash Cultist!"
+      );
+    } else if (boss.spec.bossId === "boss_reverie") {
+      this.spawnBossMinion(
+        boss,
+        "enemy_veil_stalker",
+        "Shadow Decoy",
+        boss.x - 1.6,
+        boss.y + 1.2,
+        12,
+        9,
+        false
+      );
+      this.spawnBossMinion(
+        boss,
+        "enemy_veil_stalker",
+        "Shadow Decoy",
+        boss.x + 1.6,
+        boss.y - 1.2,
+        12,
+        9,
+        false
+      );
+      this.pushLog("combat", "Phase 2: Reverie splits into Shadow Decoys and shadow-steps!");
+    } else if (boss.spec.bossId === "boss_heathestium") {
+      boss.exposedTimer = 5.0;
+      boss.zones.push(
+        this.makeBossZone("molten_eruption", this.playerX + 1.2, this.playerY, 1.5, 1.0, 14, false, false),
+        this.makeBossZone("molten_eruption", this.playerX - 1.2, this.playerY, 1.5, 1.0, 14, false, false)
+      );
+      this.pushLog(
+        "combat",
+        "Phase 2: Heathestium's armor shatters (Armor Break + Exposed!) as molten fissures erupt!"
+      );
+    } else if (boss.spec.bossId === "boss_glukezy") {
+      boss.hp = Math.min(boss.maxHp, boss.hp + 18);
+      this.spawnBossMinion(
+        boss,
+        "enemy_hex_totem_bearer",
+        "Frenzy Ritual Totem",
+        boss.arenaX + 2.2,
+        boss.arenaY - 1.5,
+        28,
+        8,
+        true
+      );
+      this.pushLog(
+        "combat",
+        "Phase 2: Glukezy chants a Healing Frenzy (+18 HP) and plants a Ritual Totem!"
+      );
+    }
+  }
+
+  private spawnBossMinion(
+    boss: ActiveBossState,
+    assetId: string,
+    label: string,
+    x: number,
+    y: number,
+    hp: number,
+    attack: number,
+    isTotem: boolean
+  ): void {
+    this.enemies.push({
+      id: `bmin_${boss.spec.bossId}_${this.bossZoneCounter++}`,
+      chunkKey: "boss_arena",
+      assetId,
+      label,
+      x,
+      y,
+      facingX: 0,
+      facingY: 1,
+      hp,
+      maxHp: hp,
+      attack,
+      armor: 2,
+      speed: isTotem ? 0 : 2.1,
+      aggroRange: 9,
+      expReward: 15,
+      isElite: false,
+      isBossMinion: true,
+      isTotem,
+      aggroed: true,
+      windupTimer: 0,
+      attackCooldown: 1.2,
+      exposedTimer: 0,
+      hitFlashTimer: 0
+    });
+  }
+
+  private makeBossZone(
+    kind: BossArenaZone["kind"],
+    x: number,
+    y: number,
+    radius: number,
+    telegraphTimer: number,
+    damage: number,
+    drainsStamina: boolean,
+    knockback: boolean
+  ): BossArenaZone {
+    return {
+      id: `bzone_${this.bossZoneCounter++}`,
+      kind,
+      x,
+      y,
+      radius,
+      telegraphTimer,
+      activeTimer: 1.1,
+      damage,
+      drainsStamina,
+      knockback,
+      triggered: false
+    };
+  }
+
+  concludeVictoryRun(): boolean {
+    if (this.slot.bossesDefeated.length < 1 || this.runEnded) {
+      return false;
+    }
+    this.runEnded = {
+      outcome: "victory",
+      reason: `Expedition concluded in triumph (${this.slot.bossesDefeated.length}/4 Calamities slain).`
+    };
+    return true;
+  }
+
+  nearestBossGateSummary(): { label: string; distance: number; dir: string } {
+    const gates = [
+      { cx: 2, cy: 0, x: 39.5, y: 7.5 },
+      { cx: -2, cy: 0, x: -24.5, y: 7.5 },
+      { cx: 0, cy: 2, x: 7.5, y: 39.5 },
+      { cx: 0, cy: -2, x: 7.5, y: -24.5 }
+    ];
+    let best = gates[0];
+    let bestDist = Infinity;
+    for (const g of gates) {
+      const poiId = `poi_${g.cx}_${g.cy}_boss_gate`;
+      if (this.visitedPois.has(poiId)) {
+        continue;
+      }
+      const d = Math.hypot(g.x - this.playerX, g.y - this.playerY);
+      if (d < bestDist) {
+        bestDist = d;
+        best = g;
+      }
+    }
+    if (!Number.isFinite(bestDist)) {
+      return { label: "All Sanctums Cleared", distance: 0, dir: "" };
+    }
+    const dx = best.x - this.playerX;
+    const dy = best.y - this.playerY;
+    const ns = Math.abs(dy) > 3 ? (dy < 0 ? "N" : "S") : "";
+    const ew = Math.abs(dx) > 3 ? (dx < 0 ? "W" : "E") : "";
+    return {
+      label: "Sanctum Gate",
+      distance: Math.round(bestDist),
+      dir: `${ns}${ew}` || "HERE"
+    };
   }
 
   private isFlanking(enemy: EnemyEntity): boolean {
@@ -606,12 +991,27 @@ export class WorldSimulation {
     damage: number;
     trueCrit: DiceRollOutcome | null;
   } {
-    if (this.strikeCooldown > 0 || this.staminaFloat < BASIC_STRIKE_STAMINA) {
+    if (this.runEnded || this.strikeCooldown > 0 || this.staminaFloat < BASIC_STRIKE_STAMINA) {
       return { hit: false, damage: 0, trueCrit: null };
     }
     this.staminaFloat = Math.max(0, this.staminaFloat - BASIC_STRIKE_STAMINA);
     this.slot.stats.stamina = Math.floor(this.staminaFloat);
     this.strikeCooldown = BASIC_STRIKE_COOLDOWN;
+
+    if (this.activeBoss) {
+      const bossDist = Math.hypot(this.activeBoss.x - this.playerX, this.activeBoss.y - this.playerY);
+      if (bossDist <= 2.4) {
+        const res = this.damageBoss(this.slot.stats.attack, 0, true, seedOverride);
+        this.strikeFeedbacks.push({
+          x: this.activeBoss ? this.activeBoss.x : this.playerX,
+          y: this.activeBoss ? this.activeBoss.y : this.playerY,
+          radius: res.trueCrit ? 1.2 : 0.9,
+          timer: 0.28,
+          isCrit: res.trueCrit !== null
+        });
+        return { hit: true, damage: res.damage, trueCrit: res.trueCrit };
+      }
+    }
 
     const strikeX = this.playerX + this.facingX * 0.9;
     const strikeY = this.playerY + this.facingY * 0.9;
@@ -652,7 +1052,7 @@ export class WorldSimulation {
     damage: number;
     trueCrit: DiceRollOutcome | null;
   } {
-    if (this.primaryCooldown > 0 || this.staminaFloat < PRIMARY_SKILL_STAMINA) {
+    if (this.runEnded || this.primaryCooldown > 0 || this.staminaFloat < PRIMARY_SKILL_STAMINA) {
       return { hit: false, damage: 0, trueCrit: null };
     }
     this.staminaFloat = Math.max(0, this.staminaFloat - PRIMARY_SKILL_STAMINA);
@@ -660,9 +1060,30 @@ export class WorldSimulation {
     this.primaryCooldown = PRIMARY_SKILL_COOLDOWN;
 
     const isRanged = this.primarySkillId === "piercing_shot" || this.primarySkillId === "void_lance";
-    const maxRange = isRanged ? 4.6 : 2.3;
+    const maxRange = isRanged ? 4.8 : 2.6;
     const armorPierce = this.primarySkillId === "piercing_shot" ? 6 : 2;
     const bonusAttack = Math.round(this.slot.stats.attack * 1.35);
+
+    if (this.activeBoss) {
+      const bossDist = Math.hypot(this.activeBoss.x - this.playerX, this.activeBoss.y - this.playerY);
+      if (bossDist <= maxRange) {
+        this.activeBoss.windupTimer = 0;
+        const bx = this.activeBoss.x;
+        const by = this.activeBoss.y;
+        const res = this.damageBoss(bonusAttack, armorPierce, true, seedOverride);
+        if (!res.defeated && this.activeBoss) {
+          this.activeBoss.exposedTimer = Math.max(this.activeBoss.exposedTimer, 4.5);
+        }
+        this.strikeFeedbacks.push({
+          x: bx,
+          y: by,
+          radius: 1.25,
+          timer: 0.34,
+          isCrit: res.trueCrit !== null
+        });
+        return { hit: true, damage: res.damage, trueCrit: res.trueCrit };
+      }
+    }
 
     let target: EnemyEntity | null = null;
     let bestDist = maxRange;
@@ -695,7 +1116,7 @@ export class WorldSimulation {
   }
 
   performTacticalSkill(): boolean {
-    if (this.tacticalCooldown > 0 || this.staminaFloat < TACTICAL_SKILL_STAMINA) {
+    if (this.runEnded || this.tacticalCooldown > 0 || this.staminaFloat < TACTICAL_SKILL_STAMINA) {
       return false;
     }
     this.staminaFloat = Math.max(0, this.staminaFloat - TACTICAL_SKILL_STAMINA);
@@ -704,6 +1125,17 @@ export class WorldSimulation {
     this.dirty = true;
 
     if (this.tacticalSkillId === "shadow_feint") {
+      if (this.activeBoss && Math.hypot(this.activeBoss.x - this.playerX, this.activeBoss.y - this.playerY) <= 4.5) {
+        const flankX = this.activeBoss.x - this.activeBoss.facingX * 1.4;
+        const flankY = this.activeBoss.y - this.activeBoss.facingY * 1.4;
+        if (this.isWalkable(flankX, flankY)) {
+          this.playerX = flankX;
+          this.playerY = flankY;
+        }
+        this.activeBoss.exposedTimer = 4.5;
+        this.pushLog("combat", `Shadow Feint slipped behind ${this.activeBoss.spec.name} (Exposed!).`);
+        return true;
+      }
       const nearest = this.enemies
         .slice()
         .sort(
@@ -749,7 +1181,7 @@ export class WorldSimulation {
     lastStandOutcome: DiceRollOutcome | null;
     fell: boolean;
   } {
-    if (this.invulnerableTimer > 0) {
+    if (this.runEnded || this.invulnerableTimer > 0) {
       return { finalDamage: 0, lastStandOutcome: null, fell: false };
     }
 
@@ -758,7 +1190,10 @@ export class WorldSimulation {
     this.dirty = true;
 
     if (this.slot.stats.hp > 0) {
-      this.pushLog("combat", `${sourceLabel} dealt ${damage} damage (${this.slot.stats.hp}/${this.slot.stats.maxHp} HP).`);
+      this.pushLog(
+        "combat",
+        `${sourceLabel} dealt ${damage} damage (${this.slot.stats.hp}/${this.slot.stats.maxHp} HP).`
+      );
       return { finalDamage: damage, lastStandOutcome: null, fell: false };
     }
 
@@ -776,27 +1211,18 @@ export class WorldSimulation {
         }
         return { finalDamage: damage, lastStandOutcome: outcome, fell: false };
       }
-      this.recoverAtCampfire();
+      this.runEnded = {
+        outcome: "defeat",
+        reason: `Succumbed to ${sourceLabel} at Death's Door.`
+      };
       return { finalDamage: damage, lastStandOutcome: outcome, fell: true };
     }
 
-    this.recoverAtCampfire();
+    this.runEnded = {
+      outcome: "defeat",
+      reason: `Slain by ${sourceLabel} after exhausting Last Stand.`
+    };
     return { finalDamage: damage, lastStandOutcome: null, fell: true };
-  }
-
-  private recoverAtCampfire(): void {
-    this.playerX = 7.5;
-    this.playerY = 7.5;
-    this.slot.stats.hp = Math.max(1, Math.round(this.slot.stats.maxHp * 0.5));
-    this.staminaFloat = this.slot.stats.maxStamina;
-    this.slot.stats.stamina = this.slot.stats.maxStamina;
-    this.invulnerableTimer = 2.0;
-    this.lastStandUsed = false;
-    this.updateVisibility();
-    this.pushLog(
-      "hazard",
-      "Fallen at Death's Door! Dragged back to the Wayfarer Campfire at 50% HP."
-    );
   }
 
   performFateOverride(seedOverride?: number): {
@@ -804,10 +1230,14 @@ export class WorldSimulation {
     outcome: DiceRollOutcome | null;
     shouldSave: boolean;
   } {
+    if (this.runEnded) {
+      return { triggered: false, outcome: null, shouldSave: false };
+    }
     const { cx, cy } = worldToChunk(Math.floor(this.playerX), Math.floor(this.playerY));
     const chunk = this.getChunk(cx, cy);
     const activeHazards = chunk.hazards.filter((h) => !this.suppressedHazards.has(h.id));
-    if (activeHazards.length === 0) {
+    const hasBossZones = this.activeBoss && this.activeBoss.zones.length > 0;
+    if (activeHazards.length === 0 && !hasBossZones) {
       this.pushLog("info", "No active hazards nearby to override.");
       return { triggered: false, outcome: null, shouldSave: false };
     }
@@ -817,6 +1247,9 @@ export class WorldSimulation {
     if (outcome.success) {
       for (const h of activeHazards) {
         this.suppressedHazards.add(h.id);
+      }
+      if (this.activeBoss) {
+        this.activeBoss.zones = [];
       }
       this.guardBuffTimer = Math.max(this.guardBuffTimer, 3.0);
       this.awardExp((outcome.bonusRoll ?? 1) * 12);
@@ -882,6 +1315,10 @@ export class WorldSimulation {
   }
 
   step(inputX: number, inputY: number, dtSec: number): boolean {
+    if (this.runEnded) {
+      return false;
+    }
+
     const dt = Math.min(0.1, Math.max(0, dtSec));
     let biomeChanged = false;
 
@@ -958,17 +1395,139 @@ export class WorldSimulation {
       }
     }
 
+    this.stepActiveBoss(dt);
     this.stepEnemies(dt);
     this.stepCompanions(dt);
 
     return biomeChanged;
   }
 
+  private stepActiveBoss(dt: number): void {
+    const boss = this.activeBoss;
+    if (!boss || this.runEnded) {
+      return;
+    }
+
+    boss.abilityCooldown = Math.max(0, boss.abilityCooldown - dt);
+    boss.attackCooldown = Math.max(0, boss.attackCooldown - dt);
+    boss.exposedTimer = Math.max(0, boss.exposedTimer - dt);
+    boss.hitFlashTimer = Math.max(0, boss.hitFlashTimer - dt);
+
+    for (const zone of boss.zones) {
+      if (zone.telegraphTimer > 0) {
+        zone.telegraphTimer -= dt;
+      } else {
+        if (!zone.triggered) {
+          zone.triggered = true;
+          const dist = Math.hypot(this.playerX - zone.x, this.playerY - zone.y);
+          if (dist <= zone.radius) {
+            const resistFactor = Math.max(0.35, 1 - this.slot.stats.hazardResist / 100);
+            const dmg = Math.max(
+              2,
+              Math.round(zone.damage * resistFactor * (this.isGuarding() ? 0.5 : 1))
+            );
+            this.applyPlayerDamage(dmg, `${boss.spec.name}'s ${zone.kind.replaceAll("_", " ")}`);
+            if (zone.drainsStamina) {
+              this.staminaFloat = Math.max(0, this.staminaFloat - 14);
+              this.slot.stats.stamina = Math.floor(this.staminaFloat);
+            }
+            if (zone.knockback && !this.isGuarding() && dist > 0.05) {
+              const kx = this.playerX + ((this.playerX - zone.x) / dist) * 1.5;
+              const ky = this.playerY + ((this.playerY - zone.y) / dist) * 1.5;
+              if (this.isWalkable(kx, ky)) {
+                this.playerX = kx;
+                this.playerY = ky;
+              }
+            }
+          }
+        }
+        zone.activeTimer -= dt;
+      }
+    }
+    boss.zones = boss.zones.filter((z) => z.activeTimer > 0);
+
+    const dx = this.playerX - boss.x;
+    const dy = this.playerY - boss.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0.01) {
+      boss.facingX = dx / dist;
+      boss.facingY = dy / dist;
+    }
+
+    if (boss.abilityCooldown <= 0) {
+      boss.abilityCooldown = boss.phase === 2 ? 2.8 : 3.7;
+      if (boss.spec.bossId === "boss_theodore") {
+        boss.zones.push(
+          this.makeBossZone("void_aoe", this.playerX, this.playerY, 1.75, 1.0, 14, true, false)
+        );
+        this.pushLog("combat", "Theodore conjures a draining Void AoE sigil!");
+      } else if (boss.spec.bossId === "boss_reverie") {
+        const stepX = this.playerX - this.facingX * 1.6;
+        const stepY = this.playerY - this.facingY * 1.6;
+        if (Math.hypot(stepX - boss.arenaX, stepY - boss.arenaY) < boss.arenaRadius - 0.6) {
+          boss.x = stepX;
+          boss.y = stepY;
+        }
+        boss.windupTimer = 0.7;
+        this.pushLog("combat", "Reverie shadow-steps for a flanking strike!");
+      } else if (boss.spec.bossId === "boss_heathestium") {
+        boss.zones.push(
+          this.makeBossZone("shockwave", boss.x, boss.y, 2.7, 1.05, 16, false, true)
+        );
+        this.pushLog("combat", "Heathestium raises his warhammer for a Shockwave Slam!");
+      } else if (boss.spec.bossId === "boss_glukezy") {
+        boss.zones.push(
+          this.makeBossZone("hex_zone", this.playerX, this.playerY, 1.8, 0.95, 12, false, false)
+        );
+        const totemAlive = this.enemies.some((e) => e.isTotem);
+        if (totemAlive) {
+          boss.hp = Math.min(boss.maxHp, boss.hp + 10);
+          this.pushLog("combat", "Glukezy's Ritual Totem empowers a Hex Zone (+10 Boss HP)!");
+        } else {
+          this.pushLog("combat", "Glukezy inscribes a toxic Hex Ground Zone!");
+        }
+      }
+      return;
+    }
+
+    if (boss.windupTimer > 0) {
+      boss.windupTimer -= dt;
+      if (boss.windupTimer <= 0) {
+        boss.windupTimer = 0;
+        boss.attackCooldown = 1.4;
+        if (dist <= 2.0) {
+          const dmg = calculateDeterministicDamage(
+            boss.attack,
+            this.slot.stats.armor,
+            0,
+            this.isGuarding()
+          );
+          this.applyPlayerDamage(dmg, boss.spec.name);
+        }
+      }
+      return;
+    }
+
+    if (dist <= 1.65 && boss.attackCooldown <= 0) {
+      boss.windupTimer = 0.85;
+    } else if (dist > 1.5) {
+      boss.x += boss.facingX * boss.speed * dt;
+      boss.y += boss.facingY * boss.speed * dt;
+    }
+  }
+
   private stepEnemies(dt: number): void {
     for (const enemy of this.enemies) {
+      if (this.runEnded) {
+        return;
+      }
       enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
       enemy.exposedTimer = Math.max(0, enemy.exposedTimer - dt);
       enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
+
+      if (enemy.isTotem) {
+        continue;
+      }
 
       const dx = this.playerX - enemy.x;
       const dy = this.playerY - enemy.y;
@@ -984,7 +1543,7 @@ export class WorldSimulation {
       if (!enemy.aggroed) {
         continue;
       }
-      if (dist > enemy.aggroRange * 1.9) {
+      if (dist > enemy.aggroRange * 1.9 && !enemy.isBossMinion) {
         enemy.aggroed = false;
         enemy.windupTimer = 0;
         continue;
@@ -1032,6 +1591,20 @@ export class WorldSimulation {
     for (let i = 0; i < this.activeCompanions.length; i += 1) {
       const comp = this.activeCompanions[i];
       comp.attackCooldown = Math.max(0, comp.attackCooldown - dt);
+
+      if (this.activeBoss) {
+        const dx = this.activeBoss.x - comp.x;
+        const dy = this.activeBoss.y - comp.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 1.6 && comp.attackCooldown <= 0) {
+          comp.attackCooldown = 1.6;
+          this.damageBoss(comp.record.attack, 0, false);
+        } else if (dist > 1.45) {
+          comp.x += (dx / dist) * 2.9 * dt;
+          comp.y += (dy / dist) * 2.9 * dt;
+        }
+        continue;
+      }
 
       const targetEnemy = this.enemies
         .filter((e) => e.aggroed && Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 6.5)
@@ -1114,6 +1687,10 @@ export class WorldSimulation {
     message: string;
     diceOutcome?: DiceRollOutcome | null;
   } {
+    if (this.runEnded) {
+      return { interacted: false, shouldSave: false, message: "Run has already concluded." };
+    }
+
     const nearbyCompanion = this.findNearestWanderingCompanion();
     if (nearbyCompanion) {
       const res = this.attemptCompanionContract(nearbyCompanion, seedOverride);
@@ -1134,7 +1711,7 @@ export class WorldSimulation {
       };
     }
 
-    const { poi, visited } = nearby;
+    const { poi, visited, worldX, worldY } = nearby;
     if (poi.kind === "campfire") {
       this.slot.stats.hp = this.slot.stats.maxHp;
       this.staminaFloat = this.slot.stats.maxStamina;
@@ -1150,9 +1727,14 @@ export class WorldSimulation {
     }
 
     if (poi.kind === "boss_gate") {
-      const msg = `${poi.label} hums with dark power. Boss arenas unlock in S6.`;
-      this.pushLog("discovery", msg);
-      return { interacted: true, shouldSave: false, message: msg };
+      const { cx, cy } = worldToChunk(Math.floor(worldX), Math.floor(worldY));
+      const chunk = this.getChunk(cx, cy);
+      const boss = this.summonBossAtGate(poi.id, chunk.biomeId, worldX, worldY);
+      return {
+        interacted: boss !== null,
+        shouldSave: false,
+        message: boss ? `${boss.spec.name} awakened!` : "Sanctum already cleared."
+      };
     }
 
     if (visited) {
@@ -1240,6 +1822,7 @@ export class WorldSimulation {
         y: Math.floor(this.playerY)
       },
       companions: this.slot.companions.map((c) => ({ ...c })),
+      bossesDefeated: [...this.slot.bossesDefeated],
       stats: {
         ...this.slot.stats,
         stamina: Math.floor(this.staminaFloat)
