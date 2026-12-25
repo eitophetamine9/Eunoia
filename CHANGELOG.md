@@ -4,6 +4,13 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — Starred Skills Integration & Dev Account (#13, PR #14)
+- **Security & Hardening (`security_audit`, `frontend-security-coder`):** Centralized `escapeHtml` and prototype-pollution-safe `safeParseJsonRecord` in `src/utils/sanitize.ts`, hardened `LocalStorageAccountStore`, added CSP meta header in `index.html`, and documented the security model in `SECURITY.md`.
+- **Pre-Seeded Dev Account:** Added WASM-hashed `dev_warden` (`EunioaDev#2026`) bootstrap (`src/auth/devAccount.ts`) with 3 ready-to-play campaigns, unlocked Custom Class Builder, 1 archived run, and one-click Landing Page sign-in.
+- **Architecture & Rust Quality (`pstack`, `rust-pro`):** Extracted typed `AppScreen` state machine (`src/app/stateMachine.ts`), resolved all `cargo clippy --workspace --all-targets -- -D warnings` lints, and added `docs/WASM_API.md`.
+- **Game Feel, Audio, UI/UX Pro Max & Accessibility (`ui-ux-pro-max`, `canvas-design`, `enhance_ui`, `accessibility-compliance`, `application-performance`):** Added floating combat numbers, reduced-motion-safe camera shake, ambient biome particles (`src/world/fx.ts`), procedural Web Audio SFX with mute toggle (`src/audio/sfx.ts`), `Cinzel`/`Inter`/`JetBrains Mono` typography, `focus-visible` & `aria-live` accessibility upgrades, unslopped copy, and diff-cached HUD DOM updates.
+- **Verification:** `npm test` (clippy + 19 Rust + 21 TypeScript tests across 9 suites), `npm audit` (0 vulnerabilities), formal PR code review pass.
+
 ### Added — S6: Bosses & Run Loop (#11, PR #12)
 - Added Rust boss pantheon and seeded RNG module (`crates/eunioa-core/src/bosses.rs`) with `GetBossEncounter` exposed via `crates/eunioa-wasm` for all 4 sovereigns (`Theodore the Dark Mage`, `Reverie the Illusive Dark Elf`, `Heathestium the Corrupt Dwarven King`, `Glukezy the Ancient Goblin Shaman`).
 - Implemented sealed boss arenas, Phase 1/Phase 2 transitions, sovereign abilities (void AoE/summons/curses, shadow-step/decoys, shockwaves/armor-break/molten eruptions, destroyable totems/hex zones/frenzy chants), and a HUD Sanctum compass in `src/world/engine.ts` and `src/ui/worldExplorer.ts`.
