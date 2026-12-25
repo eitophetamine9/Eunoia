@@ -2,13 +2,17 @@ import { getAsset, getAssetsByCategory, renderPlaceholderSvg } from "../assets/m
 import { DEV_ACCOUNT_PASSWORD, DEV_ACCOUNT_USERNAME } from "../auth/devAccount.ts";
 import type { AuthService } from "../auth/service.ts";
 import type { AccountRecord } from "../auth/types.ts";
+import { localBuildCalculator } from "../campaign/roster.ts";
 import { escapeHtml } from "../utils/sanitize.ts";
+import type { WorldGenerator } from "../wasm/bridge.ts";
+import { CHUNK_SIZE } from "../world/engine.ts";
 import { PLAYABLE_RACES } from "./races.ts";
 
 export interface LandingPageProps {
   wasmStatus: string;
   wasmReady: boolean;
   authService: AuthService;
+  worldGenerator: WorldGenerator;
   localAccountCount: number;
   onAuthenticated: (account: AccountRecord) => void;
   onUseDevAccount: () => void;
@@ -16,337 +20,522 @@ export interface LandingPageProps {
 
 type AuthTab = "signin" | "register";
 
-export function mountLandingPage(container: HTMLElement, props: LandingPageProps): void {
+interface SovereignScene {
+  biomeId: string;
+  biomeName: string;
+  bossId: string;
+  bossName: string;
+  raceLabel: string;
+  doctrine: string;
+  imageSrc: string;
+  imageSrcSet: string;
+  alt: string;
+}
+
+const SOVEREIGN_SCENES: SovereignScene[] = [
+  {
+    biomeId: "biome_ashen_citadel",
+    biomeName: "Ashen Citadel",
+    bossId: "boss_theodore",
+    bossName: "Theodore the Dark Mage",
+    raceLabel: "Human Sovereign",
+    doctrine: "Void AoE zones, Ash Cultist summons, and stamina-draining curses.",
+    imageSrc: "/assets/scenes/photo-f186551998-1280.jpg",
+    imageSrcSet:
+      "/assets/scenes/photo-f186551998-500.jpg 500w, /assets/scenes/photo-f186551998-960.jpg 960w, /assets/scenes/photo-f186551998-1280.jpg 1280w",
+    alt: "Carved gothic stone vault ribs inside a dark citadel hall"
+  },
+  {
+    biomeId: "biome_whispering_glade",
+    biomeName: "Whispering Glade",
+    bossId: "boss_reverie",
+    bossName: "Reverie the Illusive Dark Elf",
+    raceLabel: "Elf Sovereign",
+    doctrine: "Shadow-stepping ambushes, shatterable decoys, and flanking strikes.",
+    imageSrc: "/assets/scenes/photo-f61769724-1280.jpg",
+    imageSrcSet:
+      "/assets/scenes/photo-f61769724-500.jpg 500w, /assets/scenes/photo-f61769724-960.jpg 960w, /assets/scenes/photo-f61769724-1280.jpg 1280w",
+    alt: "Dense evergreen forest slope veiled in cold grey mountain mist"
+  },
+  {
+    biomeId: "biome_sunken_forge",
+    biomeName: "Sunken Forge",
+    bossId: "boss_heathestium",
+    bossName: "Heathestium the Corrupt Dwarven King",
+    raceLabel: "Dwarf Sovereign",
+    doctrine: "Seismic shockwaves, mid-fight armor break, and erupting molten fissures.",
+    imageSrc: "/assets/scenes/photo-f19496608.jpg",
+    imageSrcSet:
+      "/assets/scenes/photo-f19496608-500.jpg 500w, /assets/scenes/photo-f19496608-960.jpg 960w, /assets/scenes/photo-f19496608.jpg 1280w",
+    alt: "Glowing molten embers rising above a dark volcanic ridge at night"
+  },
+  {
+    biomeId: "biome_fetid_mire",
+    biomeName: "Fetid Mire",
+    bossId: "boss_glukezy",
+    bossName: "Glukezy the Ancient Goblin Shaman",
+    raceLabel: "Goblin Sovereign",
+    doctrine: "Destroyable buff totems, toxic hex pools, and frenzy healing chants.",
+    imageSrc: "/assets/scenes/photo-f120101408.jpg",
+    imageSrcSet:
+      "/assets/scenes/photo-f120101408-500.jpg 500w, /assets/scenes/photo-f120101408-960.jpg 960w, /assets/scenes/photo-f120101408.jpg 1280w",
+    alt: "Low mist rolling across flat marshland toward a shrouded treeline"
+  }
+];
+
+const PREVIEW_PALETTES: Record<
+  string,
+  { floorA: string; floorB: string; path: string; wall: string; wallTop: string; mote: string }
+> = {
+  biome_ashen_citadel: {
+    floorA: "#16141d",
+    floorB: "#1c1925",
+    path: "#2b2638",
+    wall: "#0c0b10",
+    wallTop: "#3d374e",
+    mote: "#b4a3d8"
+  },
+  biome_whispering_glade: {
+    floorA: "#0d1f1b",
+    floorB: "#122924",
+    path: "#1d3d35",
+    wall: "#07120f",
+    wallTop: "#2c5a4f",
+    mote: "#7dd3c0"
+  },
+  biome_sunken_forge: {
+    floorA: "#21130c",
+    floorB: "#2a180f",
+    path: "#402415",
+    wall: "#120905",
+    wallTop: "#6d3b1e",
+    mote: "#f59e0b"
+  },
+  biome_fetid_mire: {
+    floorA: "#141d0e",
+    floorB: "#1a2612",
+    path: "#293a1a",
+    wall: "#0a0f07",
+    wallTop: "#445c26",
+    mote: "#a3e635"
+  }
+};
+
+export function mountLandingPage(container: HTMLElement, props: LandingPageProps): () => void {
   let activeTab: AuthTab = props.localAccountCount > 0 ? "signin" : "register";
+  let selectedRaceId = PLAYABLE_RACES[0].assetId;
+  let previewBiomeId = SOVEREIGN_SCENES[0].biomeId;
   let errorMessage = "";
   let usernameDraft = "";
+  let rafId = 0;
 
   const warningAsset = getAsset("ui_warning_unrecoverable");
-  const warningSvg = warningAsset ? renderPlaceholderSvg(warningAsset, 28) : "";
+  const warningSvg = warningAsset ? renderPlaceholderSvg(warningAsset, 22) : "";
   const diceAssets = getAssetsByCategory("dice");
-  const bossAssets = getAssetsByCategory("boss");
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
-  const render = (): void => {
-    container.innerHTML = `
-      <div class="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(124,58,237,0.14),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(194,65,12,0.12),_transparent_50%)] bg-zinc-950 text-zinc-100">
-        <a
-          href="#auth-portal"
-          class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-amber-400 focus:px-3 focus:py-2 focus:text-xs focus:font-bold focus:text-zinc-950"
-        >
-          Skip to sign in
-        </a>
+  const stopLoops = (): void => {
+    if (rafId !== 0) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
 
-        <header class="border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur">
-          <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-            <div class="flex items-center gap-3">
-              <div class="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-950/40 font-serif text-lg font-bold text-amber-300" aria-hidden="true">E</div>
-              <div>
-                <div class="font-serif text-base font-bold tracking-wider uppercase text-zinc-100">Eunioa</div>
-                <div class="text-[11px] text-zinc-400">Rust WebAssembly open-exploration roguelike</div>
-              </div>
+  const renderLineagePanel = (): string => {
+    const race = PLAYABLE_RACES.find((r) => r.assetId === selectedRaceId) ?? PLAYABLE_RACES[0];
+    const raceAsset = getAsset(race.assetId);
+    const statsRes = localBuildCalculator.computeBuildStats(race.assetId, "class_warden", null);
+    const baseStats = statsRes.ok ? statsRes.stats : null;
+
+    const statBars = baseStats
+      ? [
+          { label: "Vitality (HP)", value: baseStats.maxHp, max: 160 },
+          { label: "Endurance (Stamina)", value: baseStats.maxStamina, max: 120 },
+          { label: "Armor", value: baseStats.armor, max: 22 },
+          { label: "Attack", value: baseStats.attack, max: 24 },
+          { label: "Agility", value: baseStats.agility, max: 22 },
+          { label: "Perception", value: baseStats.perception, max: 22 },
+          { label: "Crit Setup", value: baseStats.critSetup, max: 22 },
+          { label: "Hazard Ward", value: baseStats.hazardResist, max: 50 }
+        ]
+      : [];
+
+    return `
+      <div class="grid grid-cols-1 gap-8 border-t border-[#262420] pt-8 lg:grid-cols-12">
+        <div class="flex flex-col gap-5 lg:col-span-5">
+          <div class="flex items-center gap-4">
+            <div class="flex h-20 w-20 shrink-0 items-center justify-center border border-[#3a342a] bg-[#0d0d10]">
+              ${raceAsset ? renderPlaceholderSvg(raceAsset, 60) : ""}
             </div>
-            <div class="flex items-center gap-2">
-              <span
-                role="status"
-                class="hidden items-center gap-1.5 rounded-full border ${
-                  props.wasmReady
-                    ? "border-emerald-500/40 bg-emerald-950/50 text-emerald-300"
-                    : "border-rose-500/40 bg-rose-950/50 text-rose-300"
-                } px-2.5 py-1 text-[11px] font-medium sm:inline-flex"
-              >
-                <span class="h-1.5 w-1.5 rounded-full ${props.wasmReady ? "bg-emerald-400" : "bg-rose-400"}"></span>
-                ${escapeHtml(props.wasmStatus)}
-              </span>
-              <a
-                href="#auth-portal"
-                class="rounded-lg border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 active:scale-[0.98]"
-              >
-                Enter archive
-              </a>
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#c9963b]">${escapeHtml(race.epithet)}</p>
+              <h3 class="mt-1 font-serif text-3xl font-bold text-[#ece3d1]">${escapeHtml(race.name)}</h3>
             </div>
           </div>
-        </header>
+          <p class="text-sm leading-relaxed text-[#a8a090]">${escapeHtml(race.summary)}</p>
+          <ul class="space-y-1.5 border-t border-[#262420] pt-4 text-xs text-[#c8bfad]">
+            ${race.traits
+              .map(
+                (t) =>
+                  `<li class="flex items-center gap-2"><span class="h-1 w-1 bg-[#c9963b]"></span><span>${escapeHtml(t)}</span></li>`
+              )
+              .join("")}
+          </ul>
+        </div>
 
-        <main class="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-8 sm:px-6 sm:py-12">
-          <section class="grid grid-cols-1 items-start gap-8 lg:grid-cols-12" aria-labelledby="hero-heading">
-            <div class="flex flex-col gap-6 lg:col-span-7">
-              <div class="inline-flex w-fit items-center gap-2 rounded-full border border-amber-500/30 bg-amber-950/30 px-3 py-1 text-xs font-medium tracking-wide text-amber-300">
-                Real-time open exploration, never turn-based
-              </div>
-              <div class="space-y-4">
-                <h1 id="hero-heading" class="font-serif text-4xl font-bold leading-tight tracking-tight text-zinc-50 sm:text-5xl">
-                  Where strategy is iron and chance is reserved for prophecy.
-                </h1>
-                <p class="max-w-2xl text-base leading-relaxed text-zinc-300">
-                  Explore four interconnected dark-fantasy biomes at a deliberate pace. Manage stamina,
-                  aggro ranges, flanking angles, and cooldowns deterministically. Dice roll only when fate turns.
-                </p>
-              </div>
-
-              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div class="rounded-xl border border-zinc-800/90 bg-zinc-900/65 p-4 transition hover:border-zinc-700">
-                  <div class="text-xs font-semibold uppercase tracking-wider text-amber-300">Deterministic combat</div>
-                  <p class="mt-1.5 text-sm text-zinc-400">
-                    Movement, strikes, guards, stamina, and cooldowns follow stats, positioning, and timing.
-                  </p>
-                </div>
-                <div class="rounded-xl border border-zinc-800/90 bg-zinc-900/65 p-4 transition hover:border-zinc-700">
-                  <div class="text-xs font-semibold uppercase tracking-wider text-violet-300">Targeted dice triggers</div>
-                  <p class="mt-1.5 text-sm text-zinc-400">
-                    Roll <span class="font-mono text-zinc-200">d20/d12/d8/d6</span> only on True Crits, Companion Contracts, Fate Breaches, Relics, and Last Stand.
-                  </p>
-                </div>
-                <div class="rounded-xl border border-zinc-800/90 bg-zinc-900/65 p-4 transition hover:border-zinc-700">
-                  <div class="text-xs font-semibold uppercase tracking-wider text-emerald-300">Five active campaigns</div>
-                  <p class="mt-1.5 text-sm text-zinc-400">
-                    Keep five seeded campaigns active per account while completed and fallen runs archive into Run History.
-                  </p>
-                </div>
-                <div class="rounded-xl border border-zinc-800/90 bg-zinc-900/65 p-4 transition hover:border-zinc-700">
-                  <div class="text-xs font-semibold uppercase tracking-wider text-sky-300">Desktop and mobile controls</div>
-                  <p class="mt-1.5 text-sm text-zinc-400">
-                    Play with <span class="font-mono text-zinc-200">WASD</span>, click-to-strike, and hotkeys on desktop, or the virtual joystick on mobile.
-                  </p>
-                </div>
-              </div>
-
-              <div class="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/45 p-3.5">
-                <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Fate dice:</span>
-                <div class="flex flex-wrap items-center gap-2.5">
-                  ${diceAssets
-                    .map(
-                      (die) => `
-                    <div class="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 py-1.5">
-                      ${renderPlaceholderSvg(die, 24)}
-                      <span class="text-xs font-medium text-zinc-200">${escapeHtml(die.label)}</span>
-                    </div>`
-                    )
-                    .join("")}
-                </div>
-              </div>
-            </div>
-
-            <div id="auth-portal" class="rounded-2xl border border-zinc-800 bg-zinc-900/90 p-5 shadow-2xl shadow-black/60 sm:p-6 lg:col-span-5">
-              <div class="grid grid-cols-2 gap-1.5 rounded-xl bg-zinc-950 p-1" role="tablist" aria-label="Account authentication mode">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected="${activeTab === "signin"}"
-                  data-auth-tab="signin"
-                  class="rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                    activeTab === "signin"
-                      ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-500/40"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }"
-                >
-                  Sign in
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected="${activeTab === "register"}"
-                  data-auth-tab="register"
-                  class="rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                    activeTab === "register"
-                      ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-500/40"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }"
-                >
-                  Create account
-                </button>
-              </div>
-
-              <div class="mt-4 flex items-start gap-3 rounded-xl border border-rose-500/40 bg-rose-950/35 p-3.5 text-xs leading-relaxed text-rose-100">
-                ${warningSvg}
-                <div>
-                  <div class="font-semibold uppercase tracking-wider text-rose-300">No email, no recovery</div>
-                  <p class="mt-0.5 text-rose-200/90">
-                    Accounts use <strong>Username + Password only</strong>. Lost credentials are <strong>permanently unrecoverable</strong>.
-                  </p>
-                </div>
-              </div>
-
-              <form id="auth-form" class="mt-5 space-y-4" novalidate>
-                <div>
-                  <label for="auth-username" class="block text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                    Username
-                  </label>
-                  <input
-                    id="auth-username"
-                    name="username"
-                    type="text"
-                    required
-                    minlength="3"
-                    maxlength="24"
-                    autocomplete="username"
-                    value="${escapeHtml(usernameDraft)}"
-                    placeholder="e.g. Warden_Arden"
-                    class="mt-1.5 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 transition focus:border-amber-400"
-                  />
-                </div>
-
-                <div>
-                  <label for="auth-password" class="block text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                    Password
-                  </label>
-                  <input
-                    id="auth-password"
-                    name="password"
-                    type="password"
-                    required
-                    minlength="8"
-                    maxlength="128"
-                    autocomplete="${activeTab === "signin" ? "current-password" : "new-password"}"
-                    placeholder="Minimum 8 characters"
-                    class="mt-1.5 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 transition focus:border-amber-400"
-                  />
-                </div>
-
-                ${
-                  activeTab === "register"
-                    ? `
-                  <div>
-                    <label for="auth-confirm-password" class="block text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                      Confirm password
-                    </label>
-                    <input
-                      id="auth-confirm-password"
-                      name="confirmPassword"
-                      type="password"
-                      required
-                      minlength="8"
-                      maxlength="128"
-                      autocomplete="new-password"
-                      placeholder="Re-enter your password"
-                      class="mt-1.5 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 transition focus:border-amber-400"
-                    />
+        <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:col-span-7">
+          ${statBars
+            .map((bar) => {
+              const pct = Math.min(100, Math.round((bar.value / bar.max) * 100));
+              return `
+                <div class="border border-[#24221e] bg-[#0e0e12] px-4 py-3">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-[#9e9687]">${escapeHtml(bar.label)}</span>
+                    <span class="font-mono font-bold text-[#ece3d1]">${bar.value}</span>
                   </div>
-                  <label class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 text-xs text-zinc-300">
-                    <input
-                      id="auth-ack-unrecoverable"
-                      name="acknowledgedUnrecoverable"
-                      type="checkbox"
-                      class="mt-0.5 h-4 w-4 rounded border-zinc-600 bg-zinc-900 accent-amber-500"
-                    />
-                    <span>
-                      I understand Eunioa stores only a local salted hash with no email or reset flow, and lost credentials cannot be recovered.
-                    </span>
-                  </label>`
-                    : ""
-                }
-
-                ${
-                  errorMessage
-                    ? `<div role="alert" aria-live="assertive" class="rounded-lg border border-rose-500/50 bg-rose-950/60 px-3.5 py-2.5 text-xs font-medium text-rose-200">${escapeHtml(errorMessage)}</div>`
-                    : ""
-                }
-
-                <button
-                  type="submit"
-                  ${props.wasmReady ? "" : "disabled"}
-                  class="w-full rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-zinc-950 transition hover:bg-amber-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  ${activeTab === "signin" ? "Sign in to campaign archive" : "Create local account"}
-                </button>
-
-                <div class="flex items-center justify-between text-[11px] text-zinc-500">
-                  <span>Salted SHA-256 WASM hash</span>
-                  <span>${props.localAccountCount} local ${props.localAccountCount === 1 ? "account" : "accounts"}</span>
-                </div>
-              </form>
-
-              <div class="mt-5 border-t border-zinc-800 pt-4">
-                <div class="flex flex-col gap-2 rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold uppercase tracking-wider text-amber-300">Dev test account</span>
-                    <span class="font-mono text-[11px] text-zinc-300">${escapeHtml(DEV_ACCOUNT_USERNAME)} / ${escapeHtml(DEV_ACCOUNT_PASSWORD)}</span>
+                  <div class="mt-2 h-1.5 w-full bg-[#1d1c19]">
+                    <div class="h-full bg-[#c9963b]" style="width: ${pct}%"></div>
                   </div>
-                  <p class="text-[11px] text-zinc-400">
-                    Pre-seeded with 3 active campaigns (Boss Gate, Shrines, unlocked Custom Class) and 1 archived run.
-                  </p>
-                  <button
-                    id="dev-quick-signin-btn"
-                    type="button"
-                    ${props.wasmReady ? "" : "disabled"}
-                    class="mt-1 w-full rounded-lg border border-amber-400/60 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25 active:scale-[0.99] disabled:opacity-50"
-                  >
-                    Sign in as dev account
-                  </button>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section class="space-y-4" aria-labelledby="races-heading">
-            <div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-amber-400">Lineages</p>
-                <h2 id="races-heading" class="font-serif text-2xl font-bold text-zinc-100">Four playable races</h2>
-              </div>
-              <p class="text-xs text-zinc-400">Wired through assets/manifest.json for zero-code sprite drop-in.</p>
-            </div>
-
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              ${PLAYABLE_RACES.map((race) => {
-                const entry = getAsset(race.assetId);
-                const svg = entry ? renderPlaceholderSvg(entry, 52) : "";
-                return `
-                  <article class="flex flex-col gap-3 rounded-xl border bg-zinc-900/65 p-4 transition ${race.accentClass}">
-                    <div class="flex items-center gap-3">
-                      ${svg}
-                      <div>
-                        <h3 class="text-base font-bold text-zinc-100">${escapeHtml(race.name)}</h3>
-                        <p class="text-xs font-medium text-amber-300/90">${escapeHtml(race.epithet)}</p>
-                      </div>
-                    </div>
-                    <p class="text-xs leading-relaxed text-zinc-400">${escapeHtml(race.summary)}</p>
-                    <div class="mt-auto flex flex-wrap gap-1.5 pt-1">
-                      ${race.traits
-                        .map(
-                          (trait) =>
-                            `<span class="rounded-md border border-zinc-800 bg-zinc-950/80 px-2 py-0.5 text-[11px] text-zinc-300">${escapeHtml(trait)}</span>`
-                        )
-                        .join("")}
-                    </div>
-                  </article>`;
-              }).join("")}
-            </div>
-          </section>
-
-          <section class="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5 sm:p-6" aria-labelledby="bosses-heading">
-            <div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-rose-400">The four calamities</p>
-                <h2 id="bosses-heading" class="font-serif text-xl font-bold text-zinc-100">Rulers of the fractured biomes</h2>
-              </div>
-              <span class="text-xs text-zinc-400">One sovereign per lineage guards its biome sanctum.</span>
-            </div>
-            <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              ${bossAssets
-                .map(
-                  (boss) => `
-                <div class="flex items-center gap-3 rounded-xl border border-zinc-800/90 bg-zinc-950/75 p-3">
-                  ${renderPlaceholderSvg(boss, 42)}
-                  <div class="min-w-0">
-                    <div class="truncate text-xs font-bold text-zinc-100">${escapeHtml(boss.label)}</div>
-                    <div class="text-[11px] text-zinc-500">${boss.frameWidth}x${boss.frameHeight} boss sprite</div>
-                  </div>
-                </div>`
-                )
-                .join("")}
-            </div>
-          </section>
-        </main>
+                </div>`;
+            })
+            .join("")}
+        </div>
       </div>
     `;
+  };
 
+  const renderAuthLedger = (): string => `
+    <div class="border border-[#332e26] bg-[#0d0d10] shadow-2xl shadow-black/80">
+      <div class="h-px w-full bg-gradient-to-r from-transparent via-[#c9963b]/70 to-transparent"></div>
+      <div class="p-6 sm:p-8">
+        <div class="grid grid-cols-2 border-b border-[#262420]" role="tablist" aria-label="Archive access mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected="${activeTab === "signin"}"
+            data-auth-tab="signin"
+            class="border-b-2 pb-3 text-xs font-bold uppercase tracking-[0.2em] transition ${
+              activeTab === "signin"
+                ? "border-[#c9963b] text-[#ece3d1]"
+                : "border-transparent text-[#7c7568] hover:text-[#c8bfad]"
+            }"
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected="${activeTab === "register"}"
+            data-auth-tab="register"
+            class="border-b-2 pb-3 text-xs font-bold uppercase tracking-[0.2em] transition ${
+              activeTab === "register"
+                ? "border-[#c9963b] text-[#ece3d1]"
+                : "border-transparent text-[#7c7568] hover:text-[#c8bfad]"
+            }"
+          >
+            Create account
+          </button>
+        </div>
+
+        <div class="mt-5 flex items-start gap-3 border-l-2 border-[#9f2c2c] bg-[#180d0e] px-3.5 py-3 text-xs leading-relaxed text-[#e5c2c2]">
+          ${warningSvg}
+          <p>
+            <strong class="uppercase tracking-wider text-[#f39c9c]">No email, no recovery.</strong>
+            Accounts use Username + Password only. Lost credentials are permanently unrecoverable.
+          </p>
+        </div>
+
+        <form id="auth-form" class="mt-6 space-y-4" novalidate>
+          <div>
+            <label for="auth-username" class="block text-[11px] font-semibold uppercase tracking-[0.18em] text-[#a8a090]">
+              Username
+            </label>
+            <input
+              id="auth-username"
+              name="username"
+              type="text"
+              required
+              minlength="3"
+              maxlength="24"
+              autocomplete="username"
+              value="${escapeHtml(usernameDraft)}"
+              placeholder="Warden_Arden"
+              class="mt-1.5 w-full border border-[#2d2a24] bg-[#08080a] px-3.5 py-2.5 text-sm text-[#ece3d1] placeholder-[#5e584d] transition focus:border-[#c9963b]"
+            />
+          </div>
+
+          <div>
+            <label for="auth-password" class="block text-[11px] font-semibold uppercase tracking-[0.18em] text-[#a8a090]">
+              Password
+            </label>
+            <input
+              id="auth-password"
+              name="password"
+              type="password"
+              required
+              minlength="8"
+              maxlength="128"
+              autocomplete="${activeTab === "signin" ? "current-password" : "new-password"}"
+              placeholder="Minimum 8 characters"
+              class="mt-1.5 w-full border border-[#2d2a24] bg-[#08080a] px-3.5 py-2.5 text-sm text-[#ece3d1] placeholder-[#5e584d] transition focus:border-[#c9963b]"
+            />
+          </div>
+
+          ${
+            activeTab === "register"
+              ? `
+            <div>
+              <label for="auth-confirm-password" class="block text-[11px] font-semibold uppercase tracking-[0.18em] text-[#a8a090]">
+                Confirm password
+              </label>
+              <input
+                id="auth-confirm-password"
+                name="confirmPassword"
+                type="password"
+                required
+                minlength="8"
+                maxlength="128"
+                autocomplete="new-password"
+                placeholder="Re-enter password"
+                class="mt-1.5 w-full border border-[#2d2a24] bg-[#08080a] px-3.5 py-2.5 text-sm text-[#ece3d1] placeholder-[#5e584d] transition focus:border-[#c9963b]"
+              />
+            </div>
+            <label class="flex cursor-pointer items-start gap-2.5 border border-[#24221e] bg-[#09090c] p-3 text-xs text-[#a8a090]">
+              <input
+                id="auth-ack-unrecoverable"
+                name="acknowledgedUnrecoverable"
+                type="checkbox"
+                class="mt-0.5 h-4 w-4 border-[#3a342a] bg-[#08080a] accent-[#c9963b]"
+              />
+              <span>
+                I understand credentials are hashed locally with no email or reset flow and cannot be recovered if lost.
+              </span>
+            </label>`
+              : ""
+          }
+
+          ${
+            errorMessage
+              ? `<div role="alert" aria-live="assertive" class="border border-[#9f2c2c] bg-[#1a0c0d] px-3.5 py-2.5 text-xs text-[#f5b7b7]">${escapeHtml(errorMessage)}</div>`
+              : ""
+          }
+
+          <button
+            type="submit"
+            ${props.wasmReady ? "" : "disabled"}
+            class="w-full border border-[#d9a441] bg-[#c9963b] px-4 py-3 text-xs font-bold uppercase tracking-[0.2em] text-[#09090b] transition hover:-translate-y-0.5 hover:bg-[#d8a74c] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            ${activeTab === "signin" ? "Enter campaign archive" : "Seal local account"}
+          </button>
+
+          <div class="flex items-center justify-between pt-1 text-[11px] text-[#726b5e]">
+            <span>Salted SHA-256 WASM hash</span>
+            <span>${props.localAccountCount} local ${props.localAccountCount === 1 ? "account" : "accounts"}</span>
+          </div>
+        </form>
+
+        <div class="mt-6 border-t border-[#262420] pt-5">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#c9963b]">Local dev account</div>
+              <div class="mt-0.5 font-mono text-xs text-[#a8a090]">${escapeHtml(DEV_ACCOUNT_USERNAME)} / ${escapeHtml(DEV_ACCOUNT_PASSWORD)}</div>
+            </div>
+            <button
+              id="dev-quick-signin-btn"
+              type="button"
+              ${props.wasmReady ? "" : "disabled"}
+              class="shrink-0 border border-[#4a4133] bg-[#141311] px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[#e5dcc8] transition hover:border-[#c9963b] hover:text-[#f4d084] disabled:opacity-45"
+            >
+              Use dev account
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const startCanvasLoops = (): void => {
+    stopLoops();
+    const ashCanvas = container.querySelector<HTMLCanvasElement>("#hero-ash-canvas");
+    const previewCanvas = container.querySelector<HTMLCanvasElement>("#world-preview-canvas");
+
+    const motes = Array.from({ length: 34 }, (_, i) => ({
+      x: ((i * 73) % 100) / 100,
+      y: ((i * 41) % 100) / 100,
+      vx: (((i % 7) - 3) * 0.008) / 60,
+      vy: (-0.012 - (i % 5) * 0.004) / 60,
+      size: 1.2 + (i % 3) * 0.7,
+      alpha: 0.18 + (i % 4) * 0.1
+    }));
+
+    const drawPreviewWorld = (timeSec: number): void => {
+      if (!previewCanvas) {
+        return;
+      }
+      const rect = previewCanvas.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) {
+        return;
+      }
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.floor(rect.width * dpr);
+      const targetH = Math.floor(rect.height * dpr);
+      if (previewCanvas.width !== targetW || previewCanvas.height !== targetH) {
+        previewCanvas.width = targetW;
+        previewCanvas.height = targetH;
+      }
+
+      const ctx = previewCanvas.getContext("2d");
+      if (!ctx) {
+        return;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const viewW = rect.width;
+      const viewH = rect.height;
+      const tilePx = 30;
+      const chunk = props.worldGenerator.generateChunk(104201, previewBiomeId, 0, 0);
+      const pal = PREVIEW_PALETTES[previewBiomeId] ?? PREVIEW_PALETTES.biome_ashen_citadel;
+
+      const driftX = reducedMotion ? 0 : Math.sin(timeSec * 0.35) * 1.4;
+      const driftY = reducedMotion ? 0 : Math.cos(timeSec * 0.28) * 1.0;
+      const focusX = (7.5 + driftX) * tilePx;
+      const focusY = (7.5 + driftY) * tilePx;
+      const ox = viewW / 2 - focusX;
+      const oy = viewH / 2 - focusY;
+
+      ctx.fillStyle = "#08080a";
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      for (let ty = 0; ty < CHUNK_SIZE; ty += 1) {
+        for (let tx = 0; tx < CHUNK_SIZE; tx += 1) {
+          const tile = chunk.tiles[ty * CHUNK_SIZE + tx];
+          const sx = Math.floor(ox + tx * tilePx);
+          const sy = Math.floor(oy + ty * tilePx);
+          const dist = Math.hypot(tx - 7.5, ty - 7.5);
+          if (dist > 7.2) {
+            continue;
+          }
+
+          if (tile === "wall") {
+            ctx.fillStyle = pal.wall;
+            ctx.fillRect(sx, sy, tilePx, tilePx);
+            ctx.fillStyle = pal.wallTop;
+            ctx.fillRect(sx + 2, sy + 2, tilePx - 4, tilePx - 9);
+          } else if (tile === "path") {
+            ctx.fillStyle = pal.path;
+            ctx.fillRect(sx, sy, tilePx, tilePx);
+          } else {
+            ctx.fillStyle = (tx + ty) % 2 === 0 ? pal.floorA : pal.floorB;
+            ctx.fillRect(sx, sy, tilePx, tilePx);
+          }
+
+          if (dist > 5.2) {
+            ctx.fillStyle = "rgba(8, 8, 10, 0.58)";
+            ctx.fillRect(sx, sy, tilePx + 1, tilePx + 1);
+          }
+        }
+      }
+
+      for (const poi of chunk.pois) {
+        const sx = ox + (poi.localX + 0.5) * tilePx;
+        const sy = oy + (poi.localY + 0.5) * tilePx;
+        const entry = getAsset(poi.assetId);
+        if (poi.kind === "campfire") {
+          const glow = ctx.createRadialGradient(sx, sy, 4, sx, sy, 68 + Math.sin(timeSec * 5) * 5);
+          glow.addColorStop(0, "rgba(217, 164, 65, 0.32)");
+          glow.addColorStop(1, "rgba(217, 164, 65, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 74, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = entry?.placeholder.bg ?? "#3a342a";
+        ctx.strokeStyle = entry?.placeholder.border ?? "#c9963b";
+        ctx.lineWidth = 2;
+        ctx.fillRect(sx - 11, sy - 11, 22, 22);
+        ctx.strokeRect(sx - 11, sy - 11, 22, 22);
+        ctx.fillStyle = entry?.placeholder.fg ?? "#ece3d1";
+        ctx.font = '700 9px "JetBrains Mono", monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(entry?.placeholder.glyph ?? "?", sx, sy + 0.5);
+      }
+
+      const px = ox + 7.5 * tilePx;
+      const py = oy + 7.5 * tilePx;
+      ctx.fillStyle = "#334155";
+      ctx.strokeStyle = "#e5dcc8";
+      ctx.lineWidth = 2;
+      ctx.fillRect(px - 11, py - 11, 22, 22);
+      ctx.strokeRect(px - 11, py - 11, 22, 22);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("HM", px, py + 0.5);
+
+      const edgeVignette = ctx.createRadialGradient(
+        viewW / 2,
+        viewH / 2,
+        Math.min(viewW, viewH) * 0.25,
+        viewW / 2,
+        viewH / 2,
+        Math.max(viewW, viewH) * 0.62
+      );
+      edgeVignette.addColorStop(0, "rgba(8, 8, 10, 0)");
+      edgeVignette.addColorStop(1, "rgba(8, 8, 10, 0.92)");
+      ctx.fillStyle = edgeVignette;
+      ctx.fillRect(0, 0, viewW, viewH);
+    };
+
+    const tick = (nowMs: number): void => {
+      const t = nowMs / 1000;
+
+      if (ashCanvas && !reducedMotion) {
+        const rect = ashCanvas.getBoundingClientRect();
+        if (rect.width > 10 && rect.height > 10) {
+          if (ashCanvas.width !== Math.floor(rect.width) || ashCanvas.height !== Math.floor(rect.height)) {
+            ashCanvas.width = Math.floor(rect.width);
+            ashCanvas.height = Math.floor(rect.height);
+          }
+          const actx = ashCanvas.getContext("2d");
+          if (actx) {
+            actx.clearRect(0, 0, ashCanvas.width, ashCanvas.height);
+            for (const m of motes) {
+              m.x = (m.x + m.vx + 1) % 1;
+              m.y = (m.y + m.vy + 1) % 1;
+              actx.fillStyle = `rgba(229, 220, 200, ${m.alpha})`;
+              actx.beginPath();
+              actx.arc(m.x * ashCanvas.width, m.y * ashCanvas.height, m.size, 0, Math.PI * 2);
+              actx.fill();
+            }
+          }
+        }
+      }
+
+      drawPreviewWorld(t);
+      if (!reducedMotion) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+  };
+
+  const wireAuthHandlers = (): void => {
     container.querySelectorAll<HTMLButtonElement>("[data-auth-tab]").forEach((button) => {
       button.addEventListener("click", () => {
         const nextTab = button.dataset.authTab as AuthTab | undefined;
         if (nextTab && nextTab !== activeTab) {
           activeTab = nextTab;
           errorMessage = "";
-          render();
+          const authHost = container.querySelector<HTMLElement>("#archive-auth-host");
+          if (authHost) {
+            authHost.innerHTML = renderAuthLedger();
+            wireAuthHandlers();
+          }
         }
       });
     });
@@ -367,9 +556,14 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
         const result = props.authService.signIn(username, password);
         if (!result.ok) {
           errorMessage = result.message;
-          render();
+          const authHost = container.querySelector<HTMLElement>("#archive-auth-host");
+          if (authHost) {
+            authHost.innerHTML = renderAuthLedger();
+            wireAuthHandlers();
+          }
           return;
         }
+        stopLoops();
         props.onAuthenticated(result.account);
         return;
       }
@@ -384,12 +578,334 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
       });
       if (!result.ok) {
         errorMessage = result.message;
-        render();
+        const authHost = container.querySelector<HTMLElement>("#archive-auth-host");
+        if (authHost) {
+          authHost.innerHTML = renderAuthLedger();
+          wireAuthHandlers();
+        }
         return;
       }
+      stopLoops();
       props.onAuthenticated(result.account);
     });
   };
 
+  const wireLineageHandlers = (): void => {
+    container.querySelectorAll<HTMLButtonElement>("[data-lineage-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextRace = btn.dataset.lineageTab;
+        if (nextRace && nextRace !== selectedRaceId) {
+          selectedRaceId = nextRace;
+          container.querySelectorAll<HTMLButtonElement>("[data-lineage-tab]").forEach((tab) => {
+            const active = tab.dataset.lineageTab === selectedRaceId;
+            tab.setAttribute("aria-selected", String(active));
+            tab.classList.toggle("border-[#c9963b]", active);
+            tab.classList.toggle("text-[#ece3d1]", active);
+            tab.classList.toggle("border-transparent", !active);
+            tab.classList.toggle("text-[#7c7568]", !active);
+          });
+          const host = container.querySelector<HTMLElement>("#lineage-panel-host");
+          if (host) {
+            host.innerHTML = renderLineagePanel();
+          }
+        }
+      });
+    });
+  };
+
+  const render = (): void => {
+    container.innerHTML = `
+      <div class="min-h-screen bg-[#08080a] text-[#e5dcc8]">
+        <a
+          href="#archive-gate"
+          class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-[#c9963b] focus:px-3 focus:py-2 focus:text-xs focus:font-bold focus:text-[#08080a]"
+        >
+          Skip to archive gate
+        </a>
+
+        <header class="fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-[#08080a]/75 backdrop-blur-md">
+          <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
+            <a href="#top" class="font-serif text-lg font-bold tracking-[0.22em] text-[#ece3d1] transition hover:text-[#c9963b]">
+              EUNIOA
+            </a>
+            <nav class="hidden items-center gap-7 text-xs font-medium uppercase tracking-[0.16em] text-[#a8a090] md:flex" aria-label="Primary">
+              <a href="#world-preview" class="transition hover:text-[#ece3d1]">World</a>
+              <a href="#sovereigns" class="transition hover:text-[#ece3d1]">Sovereigns</a>
+              <a href="#lineages" class="transition hover:text-[#ece3d1]">Lineages</a>
+              <a href="#archive-gate" class="transition hover:text-[#ece3d1]">Archive</a>
+            </nav>
+            <div class="flex items-center gap-3">
+              <span
+                role="status"
+                class="hidden font-mono text-[11px] ${props.wasmReady ? "text-[#8ea895]" : "text-[#d98a8a]"} sm:inline"
+              >
+                ${escapeHtml(props.wasmStatus)}
+              </span>
+              <a
+                href="#archive-gate"
+                class="border border-[#c9963b]/70 bg-[#c9963b]/15 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#f0cf88] transition hover:bg-[#c9963b] hover:text-[#08080a]"
+              >
+                Enter archive
+              </a>
+            </div>
+          </div>
+        </header>
+
+        <main id="top">
+          <section class="relative flex min-h-[100svh] items-end overflow-hidden bg-[#08080a] pb-16 pt-28 sm:pb-24" aria-labelledby="hero-title">
+            <img
+              src="/assets/scenes/photo-f61769724.jpg"
+              srcset="/assets/scenes/photo-f61769724-500.jpg 500w, /assets/scenes/photo-f61769724-960.jpg 960w, /assets/scenes/photo-f61769724-1280.jpg 1280w, /assets/scenes/photo-f61769724.jpg 1920w"
+              sizes="100vw"
+              width="1920"
+              height="1280"
+              alt="Misty northern mountain pines shrouded in cold grey twilight"
+              fetchpriority="high"
+              decoding="async"
+              data-source="stand-in"
+              class="pointer-events-none absolute inset-0 h-full w-full object-cover object-center brightness-[0.36] contrast-[1.15] saturate-[0.6]"
+            />
+            <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08080a] via-[#08080a]/45 to-[#08080a]/70"></div>
+            <canvas id="hero-ash-canvas" class="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
+
+            <div class="relative z-10 mx-auto w-full max-w-6xl px-5 sm:px-8">
+              <div class="max-w-3xl space-y-6">
+                <p class="font-mono text-xs uppercase tracking-[0.28em] text-[#c9963b]">
+                  Rust WebAssembly Open-Exploration Roguelike
+                </p>
+                <h1 id="hero-title" class="font-serif text-5xl font-bold tracking-[0.14em] text-[#f3ecdd] sm:text-7xl lg:text-8xl">
+                  EUNIOA
+                </h1>
+                <p class="max-w-xl font-serif text-xl leading-relaxed text-[#d7ccb8] sm:text-2xl">
+                  Where strategy is iron and chance is reserved for prophecy.
+                </p>
+                <p class="max-w-xl text-sm leading-relaxed text-[#a8a090]">
+                  Real-time exploration across four fractured biomes. Deterministic combat, stamina, and positioning. Five simultaneous campaign slots per local account.
+                </p>
+                <div class="flex flex-wrap items-center gap-4 pt-2">
+                  <a
+                    href="#archive-gate"
+                    class="border border-[#d9a441] bg-[#c9963b] px-6 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-[#08080a] transition hover:-translate-y-0.5 hover:bg-[#d8a74c] active:translate-y-0"
+                  >
+                    Enter the archive
+                  </a>
+                  <a
+                    href="#world-preview"
+                    class="border border-[#4a4439] bg-[#08080a]/70 px-6 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-[#e5dcc8] transition hover:-translate-y-0.5 hover:border-[#c9963b] hover:text-[#f0cf88]"
+                  >
+                    Explore the world
+                  </a>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="world-preview" class="border-t border-[#1e1c18] bg-[#0a0a0d] py-20 sm:py-28" aria-labelledby="world-heading">
+            <div class="mx-auto max-w-6xl px-5 sm:px-8">
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Live engine preview</p>
+                  <h2 id="world-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
+                    Deliberate steel, measured fate
+                  </h2>
+                </div>
+                <div class="flex flex-wrap gap-1.5 lg:flex-nowrap" role="group" aria-label="Preview biome selector">
+                  ${SOVEREIGN_SCENES.map(
+                    (s) => `
+                    <button
+                      type="button"
+                      data-preview-biome="${s.biomeId}"
+                      class="shrink-0 border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition ${
+                        previewBiomeId === s.biomeId
+                          ? "border-[#c9963b] bg-[#c9963b]/15 text-[#f0cf88]"
+                          : "border-[#262420] bg-[#0d0d10] text-[#8d8577] hover:text-[#e5dcc8]"
+                      }"
+                    >
+                      ${escapeHtml(s.biomeName)}
+                    </button>`
+                  ).join("")}
+                </div>
+              </div>
+
+              <div class="mt-10 grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
+                <div class="lg:col-span-7">
+                  <div class="aspect-[16/10] w-full overflow-hidden border border-[#2d2a24] bg-[#08080a]">
+                    <canvas id="world-preview-canvas" class="block h-full w-full" aria-label="Live procedural biome canvas preview"></canvas>
+                  </div>
+                </div>
+
+                <div class="space-y-6 lg:col-span-5">
+                  <div class="border-l border-[#3a342a] pl-5">
+                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">01 / Real-time exploration</div>
+                    <p class="mt-1.5 text-sm leading-relaxed text-[#a8a090]">
+                      Move freely across seeded 16x16 biome chunks with WASD or a mobile virtual joystick. Read enemy aggro rings and manage stamina before committing to a blow.
+                    </p>
+                  </div>
+
+                  <div class="border-l border-[#3a342a] pl-5">
+                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">02 / Deterministic combat</div>
+                    <p class="mt-1.5 text-sm leading-relaxed text-[#a8a090]">
+                      Standard strikes, guards, armor mitigation, and cooldowns obey your stats and positioning with zero random miss rolls.
+                    </p>
+                  </div>
+
+                  <div class="border-l border-[#3a342a] pl-5">
+                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">03 / Five triggers of fate</div>
+                    <p class="mt-1.5 text-sm leading-relaxed text-[#a8a090]">
+                      Dice intervene only on True Crits, Companion Contracts, Fate Breaches, Relic Awakenings, and Death's Door.
+                    </p>
+                    <div class="mt-4 flex flex-wrap items-center gap-3">
+                      ${diceAssets
+                        .map(
+                          (die) => `
+                        <div class="flex items-center gap-2 border border-[#262420] bg-[#0d0d10] px-2.5 py-1.5">
+                          ${renderPlaceholderSvg(die, 22)}
+                          <span class="font-mono text-[11px] text-[#d7ccb8]">${escapeHtml(die.placeholder.glyph)}</span>
+                        </div>`
+                        )
+                        .join("")}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="sovereigns" class="border-t border-[#1e1c18] bg-[#08080a] py-20 sm:py-28" aria-labelledby="sovereigns-heading">
+            <div class="mx-auto max-w-6xl px-5 sm:px-8">
+              <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Four fractured realms</p>
+              <h2 id="sovereigns-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
+                The four calamities
+              </h2>
+
+              <div class="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2">
+                ${SOVEREIGN_SCENES.map((scene) => {
+                  const bossAsset = getAsset(scene.bossId);
+                  return `
+                    <article class="group relative aspect-[16/10] overflow-hidden border border-[#262420] bg-[#0d0d10]">
+                      <img
+                        src="${scene.imageSrc}"
+                        srcset="${scene.imageSrcSet}"
+                        sizes="(max-width: 767px) 100vw, 50vw"
+                        width="1280"
+                        height="853"
+                        alt="${escapeHtml(scene.alt)}"
+                        loading="lazy"
+                        decoding="async"
+                        data-source="stand-in"
+                        class="h-full w-full object-cover brightness-[0.48] contrast-[1.1] saturate-[0.72] transition duration-500 group-hover:scale-[1.03]"
+                      />
+                      <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08080a] via-[#08080a]/55 to-transparent"></div>
+                      <div class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-5 sm:p-6">
+                        <div class="min-w-0">
+                          <div class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c9963b]">
+                            ${escapeHtml(scene.biomeName)} &middot; ${escapeHtml(scene.raceLabel)}
+                          </div>
+                          <h3 class="mt-1 font-serif text-xl font-bold text-[#f3ecdd]">
+                            ${escapeHtml(scene.bossName)}
+                          </h3>
+                          <p class="mt-1.5 text-xs leading-relaxed text-[#bdb4a3]">
+                            ${escapeHtml(scene.doctrine)}
+                          </p>
+                        </div>
+                        <div class="hidden shrink-0 border border-[#3a342a] bg-[#08080a]/85 p-1.5 sm:block">
+                          ${bossAsset ? renderPlaceholderSvg(bossAsset, 38) : ""}
+                        </div>
+                      </div>
+                    </article>`;
+                }).join("")}
+              </div>
+            </div>
+          </section>
+
+          <section id="lineages" class="border-t border-[#1e1c18] bg-[#0c0c0f] py-20 sm:py-28" aria-labelledby="lineages-heading">
+            <div class="mx-auto max-w-6xl px-5 sm:px-8">
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Playable bloodlines</p>
+                  <h2 id="lineages-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
+                    Four lineages, four starter classes
+                  </h2>
+                </div>
+                <p class="text-xs text-[#8d8577]">Unlock the Custom Class Builder by felling a Calamity.</p>
+              </div>
+
+              <div class="mt-8 flex flex-wrap gap-6 border-b border-[#262420]" role="tablist" aria-label="Playable races">
+                ${PLAYABLE_RACES.map(
+                  (race) => `
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected="${selectedRaceId === race.assetId}"
+                    data-lineage-tab="${race.assetId}"
+                    class="border-b-2 pb-3 font-serif text-sm font-bold uppercase tracking-[0.16em] transition ${
+                      selectedRaceId === race.assetId
+                        ? "border-[#c9963b] text-[#ece3d1]"
+                        : "border-transparent text-[#7c7568] hover:text-[#c8bfad]"
+                    }"
+                  >
+                    ${escapeHtml(race.name)}
+                  </button>`
+                ).join("")}
+              </div>
+
+              <div id="lineage-panel-host">
+                ${renderLineagePanel()}
+              </div>
+            </div>
+          </section>
+
+          <section id="archive-gate" class="border-t border-[#1e1c18] bg-[#08080a] py-20 sm:py-28" aria-labelledby="archive-heading">
+            <div class="mx-auto max-w-6xl px-5 sm:px-8">
+              <div class="mx-auto max-w-xl text-center">
+                <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Local campaign archive</p>
+                <h2 id="archive-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
+                  The archive gate
+                </h2>
+                <p class="mt-3 text-sm text-[#9e9687]">
+                  Maintain up to five active campaigns per account. Progress, companions, and unlocked milestones persist locally in this browser.
+                </p>
+              </div>
+
+              <div id="archive-auth-host" class="mx-auto mt-10 max-w-lg">
+                ${renderAuthLedger()}
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <footer class="border-t border-[#1e1c18] bg-[#060608] py-8">
+          <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 text-xs text-[#6f685c] sm:flex-row sm:px-8">
+            <span>Eunioa &middot; Rust WebAssembly &amp; Tailwind CSS</span>
+            <span>Stand-in scenes via Wikimedia Commons (CC0 / CC BY / CC BY-SA)</span>
+          </div>
+        </footer>
+      </div>
+    `;
+
+    container.querySelectorAll<HTMLButtonElement>("[data-preview-biome]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextBiome = btn.dataset.previewBiome;
+        if (nextBiome && nextBiome !== previewBiomeId) {
+          previewBiomeId = nextBiome;
+          container.querySelectorAll<HTMLButtonElement>("[data-preview-biome]").forEach((b) => {
+            const active = b.dataset.previewBiome === previewBiomeId;
+            b.classList.toggle("border-[#c9963b]", active);
+            b.classList.toggle("bg-[#c9963b]/15", active);
+            b.classList.toggle("text-[#f0cf88]", active);
+            b.classList.toggle("border-[#262420]", !active);
+            b.classList.toggle("bg-[#0d0d10]", !active);
+            b.classList.toggle("text-[#8d8577]", !active);
+          });
+        }
+      });
+    });
+
+    wireLineageHandlers();
+    wireAuthHandlers();
+    startCanvasLoops();
+  };
+
   render();
+  return stopLoops;
 }
