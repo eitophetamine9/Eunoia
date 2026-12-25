@@ -34,6 +34,7 @@ Start the dev server (`npm run dev`), open `http://localhost:5173/`, and click *
 - `crates/eunioa-core` — Pure Rust engine: asset manifest, salted SHA-256 auth, race/class deterministic stats, custom class validation, 5-slot campaigns, seeded world chunks, combat/dice triggers, 4 sovereign bosses, and unit tests.
 - `crates/eunioa-wasm` — `wasm32-unknown-unknown` WebAssembly `cdylib` and JSON command bridge (see [docs/WASM_API.md](docs/WASM_API.md)).
 - `assets/manifest.json` — Centralized sprite, tileset, UI icon, and D&D dice manifest.
+- `assets/scenes/` — Free-to-use Wikimedia Commons stand-in setting photographs (with attribution in `assets/scenes/credits.json`) ready to swap with final painted key art.
 - `src/app/` — Typed `AppScreen` state machine and unit tests.
 - `src/auth/` — No-email `AccountStore` (`LocalStorageAccountStore`), `AuthService`, pre-seeded dev account bootstrap, and tests.
 - `src/audio/` — Zero-dependency procedural Web Audio SFX engine with persistent mute state.

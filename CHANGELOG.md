@@ -4,6 +4,10 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — Dark-Fantasy Indie RPG Landing Page Redesign (#15, PR #16)
+- Replaced generic SaaS card layout in `src/ui/landing.ts` with a dark-fantasy indie RPG design inspired by *Hollow Knight*, *Darkest Dungeon*, and *Stoneshard*: full-bleed atmospheric hero (`100svh`) with drifting ash canvas, live Rust WASM procedural biome preview canvas, 4-Calamity editorial stand-in photo mosaic, interactive 8-stat Lineage Ledger, and dedicated iron-and-brass **Archive Gate** auth ledger.
+- Added 4 visually vetted free-to-use Wikimedia Commons stand-in scenes in `assets/scenes/` (`credits.json`) and updated `vite.config.ts` with `.jpg`/`.jpeg` MIME serving and `.taste-skill` watcher exclusion.
+
 ### Added — Starred Skills Integration & Dev Account (#13, PR #14)
 - **Security & Hardening (`security_audit`, `frontend-security-coder`):** Centralized `escapeHtml` and prototype-pollution-safe `safeParseJsonRecord` in `src/utils/sanitize.ts`, hardened `LocalStorageAccountStore`, added CSP meta header in `index.html`, and documented the security model in `SECURITY.md`.
 - **Pre-Seeded Dev Account:** Added WASM-hashed `dev_warden` (`EunioaDev#2026`) bootstrap (`src/auth/devAccount.ts`) with 3 ready-to-play campaigns, unlocked Custom Class Builder, 1 archived run, and one-click Landing Page sign-in.
