@@ -284,12 +284,13 @@ pub extern "C" fn alloc(len: usize) -> *mut u8 {
 }
 
 #[no_mangle]
-pub extern "C" fn dealloc(ptr: *mut u8, len: usize) {
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
     if ptr.is_null() || len == 0 {
         return;
     }
     let layout = Layout::from_size_align(len, 1).expect("valid layout");
-    unsafe { std_dealloc(ptr, layout) }
+    std_dealloc(ptr, layout);
 }
 
 #[no_mangle]
@@ -313,12 +314,13 @@ pub extern "C" fn manifest_len() -> usize {
 }
 
 #[no_mangle]
-pub extern "C" fn dispatch_command(ptr: *const u8, len: usize) -> i32 {
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn dispatch_command(ptr: *const u8, len: usize) -> i32 {
     if ptr.is_null() || len == 0 {
         set_response("{\"ok\":false,\"data\":null,\"error\":\"empty_payload\"}".to_string());
         return 1;
     }
-    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let bytes = std::slice::from_raw_parts(ptr, len);
     let input = match std::str::from_utf8(bytes) {
         Ok(s) => s,
         Err(_) => {

@@ -373,7 +373,7 @@ pub fn resolve_dice_trigger(req: &DiceRollRequest) -> DiceRollOutcome {
                 (
                     "critical_success",
                     "defy_death_surge",
-                    format!("Last Stand Nat 20! Defied Death's Door at 40% HP with full Stamina!"),
+                    "Last Stand Nat 20! Defied Death's Door at 40% HP with full Stamina!".to_string(),
                 )
             } else if success {
                 (
