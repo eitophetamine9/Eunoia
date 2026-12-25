@@ -40,6 +40,11 @@ function eunioaAssetsPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [tailwindcss(), eunioaAssetsPlugin()],
+  server: {
+    watch: {
+      ignored: ["**/.taste-skill/**"]
+    }
+  },
   build: {
     assetsDir: "_app"
   }
