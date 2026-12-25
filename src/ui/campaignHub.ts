@@ -8,6 +8,7 @@ import {
   MAX_ACTIVE_CAMPAIGNS
 } from "../campaign/roster.ts";
 import type { BuildCalculator } from "../wasm/bridge.ts";
+import { escapeHtml } from "../utils/sanitize.ts";
 import { mountCampaignCreator } from "./campaignCreator.ts";
 
 export interface CampaignHubProps {
@@ -21,15 +22,6 @@ export interface CampaignHubProps {
 }
 
 type HubTab = "campaigns" | "create" | "history" | "settings";
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 function formatTimestamp(ms: number): string {
   return new Date(ms).toLocaleString(undefined, {

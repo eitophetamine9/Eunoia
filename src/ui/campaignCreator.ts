@@ -12,6 +12,7 @@ import {
   STARTER_CLASSES
 } from "../campaign/roster.ts";
 import type { BuildCalculator } from "../wasm/bridge.ts";
+import { escapeHtml } from "../utils/sanitize.ts";
 import { PLAYABLE_RACES } from "./races.ts";
 
 export interface CampaignCreatorProps {
@@ -33,15 +34,6 @@ const CUSTOM_STAT_ROWS: { key: CustomStatKey; label: string; effect: string }[] 
   { key: "agility", label: "Agility", effect: "+2 Agility / pt" },
   { key: "critSetup", label: "Crit Setup", effect: "+2 Crit Setup / pt" }
 ];
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 export function mountCampaignCreator(container: HTMLElement, props: CampaignCreatorProps): void {
   const unlocked = isCustomClassUnlocked(props.account.milestones);

@@ -4,11 +4,14 @@ import {
   renderPlaceholderSvg,
   type AssetEntry
 } from "../assets/manifest.ts";
+import type { SfxPlayer } from "../audio/sfx.ts";
 import type { AccountRecord, CampaignSlotRecord } from "../auth/types.ts";
 import type { CampaignManager } from "../campaign/manager.ts";
 import { getBiomeName, getClassName, SKILL_POOL } from "../campaign/roster.ts";
+import { escapeHtml } from "../utils/sanitize.ts";
 import type { CombatOracle, DiceRollOutcome, WorldGenerator } from "../wasm/bridge.ts";
 import { expForNextLevel } from "../world/combatOracle.ts";
+import { WorldFxState } from "../world/fx.ts";
 import {
   BASIC_STRIKE_STAMINA,
   CHUNK_SIZE,
@@ -27,6 +30,7 @@ export interface WorldExplorerProps {
   manager: CampaignManager;
   worldGenerator: WorldGenerator;
   combatOracle: CombatOracle;
+  sfx: SfxPlayer;
   onAccountChanged: (nextAccount: AccountRecord) => void;
   onRunFinished: (
     nextAccount: AccountRecord,
@@ -80,15 +84,6 @@ const BIOME_PALETTES: Record<string, BiomePalette> = {
     mini: "#65a30d"
   }
 };
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 function drawManifestToken(
   ctx: CanvasRenderingContext2D,
@@ -210,7 +205,11 @@ function renderDiceBannerHtml(outcome: DiceRollOutcome): string {
 export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerProps): () => void {
   let account = props.account;
   const sim = new WorldSimulation(props.slot, props.worldGenerator, props.combatOracle);
+  const fx = new WorldFxState();
   const spriteCache = new Map<string, HTMLImageElement | null>();
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
   const preloadIds = [
     props.slot.raceId,
@@ -260,6 +259,17 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   let lastSavedLabel = "Synced";
   let lastAutoSaveMs = performance.now();
   let lastRenderedDiceMs = 0;
+  let prevHp = sim.slot.stats.hp;
+  let prevLevel = sim.slot.level;
+  let prevBossId: string | null = null;
+  const hudCache = {
+    biome: "",
+    coords: "",
+    compass: "",
+    hp: "",
+    st: "",
+    prompt: "__init__"
+  };
   let cameraX = sim.playerX * TILE_PX;
   let cameraY = sim.playerY * TILE_PX;
   let rafId = 0;
@@ -334,6 +344,15 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           </button>
 
           <button
+            id="toggle-sfx-btn"
+            type="button"
+            aria-pressed="${!props.sfx.isMuted()}"
+            class="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-amber-500/50"
+          >
+            ${props.sfx.isMuted() ? "SFX Off" : "SFX On"}
+          </button>
+
+          <button
             id="toggle-drawer-btn"
             type="button"
             class="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-amber-500/50"
@@ -363,11 +382,15 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
           <div
             id="dice-banner"
+            role="status"
+            aria-live="polite"
             class="pointer-events-none absolute top-20 left-1/2 z-20 hidden w-[92%] max-w-md -translate-x-1/2"
           ></div>
 
           <div
             id="poi-prompt"
+            role="status"
+            aria-live="polite"
             class="pointer-events-none absolute top-36 left-1/2 hidden -translate-x-1/2 rounded-full border border-amber-400/50 bg-zinc-950/90 px-3.5 py-1 text-xs font-semibold text-amber-200 shadow-lg"
           ></div>
 
@@ -554,7 +577,20 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   };
 
   const triggerInteract = (): void => {
+    const beforeHp = sim.slot.stats.hp;
+    const beforeBoss = sim.activeBoss;
     const outcome = sim.interactNearestPoi();
+    if (outcome.diceOutcome) {
+      props.sfx.play("dice");
+    } else if (sim.slot.stats.hp > beforeHp) {
+      props.sfx.play("heal");
+      fx.addFloatingText(sim.playerX, sim.playerY - 0.6, `+${sim.slot.stats.hp - beforeHp} HP`, "#6ee7b7");
+    }
+    if (!beforeBoss && sim.activeBoss) {
+      props.sfx.play("bossRoar");
+      fx.triggerShake(7, 0.35, reducedMotion);
+      fx.addFloatingText(sim.activeBoss.x, sim.activeBoss.y - 0.8, sim.activeBoss.spec.name, "#fda4af", 1.15);
+    }
     if (outcome.shouldSave) {
       persistAutoSave();
     }
@@ -563,10 +599,56 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
   const triggerFate = (): void => {
     const res = sim.performFateOverride();
+    if (res.triggered) {
+      props.sfx.play("dice");
+      fx.triggerShake(4, 0.2, reducedMotion);
+    }
     if (res.shouldSave) {
       persistAutoSave();
     }
     syncLogDom();
+  };
+
+  const triggerBasicStrike = (): void => {
+    const res = sim.performBasicStrike();
+    if (res.hit) {
+      props.sfx.play(res.trueCrit ? "crit" : "strike");
+      if (res.trueCrit) {
+        fx.triggerShake(6, 0.24, reducedMotion);
+      }
+      fx.addFloatingText(
+        sim.playerX + sim.facingX * 1.1,
+        sim.playerY + sim.facingY * 1.1 - 0.5,
+        res.trueCrit ? `CRIT -${res.damage}!` : `-${res.damage}`,
+        res.trueCrit ? "#fde047" : "#f8fafc",
+        res.trueCrit ? 1.25 : 1
+      );
+    }
+    syncLogDom();
+  };
+
+  const triggerPrimarySkill = (): void => {
+    const res = sim.performPrimarySkill();
+    if (res.hit) {
+      props.sfx.play(res.trueCrit ? "crit" : "strike");
+      fx.triggerShake(res.trueCrit ? 7 : 3.5, 0.22, reducedMotion);
+      fx.addFloatingText(
+        sim.playerX + sim.facingX * 1.2,
+        sim.playerY + sim.facingY * 1.2 - 0.6,
+        res.trueCrit ? `CRIT -${res.damage}!` : `-${res.damage}`,
+        res.trueCrit ? "#fde047" : "#fb923c",
+        res.trueCrit ? 1.3 : 1.1
+      );
+    }
+    syncLogDom();
+  };
+
+  const triggerTacticalSkill = (): void => {
+    if (sim.performTacticalSkill()) {
+      props.sfx.play("dash");
+      fx.addFloatingText(sim.playerX, sim.playerY - 0.7, "GUARD", "#93c5fd");
+      syncLogDom();
+    }
   };
 
   const updateDrawerVisibility = (): void => {
@@ -600,20 +682,18 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     } else if (code === "Space") {
       e.preventDefault();
       if (sim.triggerDashGuard()) {
+        props.sfx.play("dash");
         syncLogDom();
       }
     } else if (code === "KeyJ") {
       e.preventDefault();
-      sim.performBasicStrike();
-      syncLogDom();
+      triggerBasicStrike();
     } else if (code === "Digit1") {
       e.preventDefault();
-      sim.performPrimarySkill();
-      syncLogDom();
+      triggerPrimarySkill();
     } else if (code === "Digit2") {
       e.preventDefault();
-      sim.performTacticalSkill();
-      syncLogDom();
+      triggerTacticalSkill();
     } else if (code === "KeyE") {
       e.preventDefault();
       triggerInteract();
@@ -639,8 +719,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
         sim.facingX = dx / len;
         sim.facingY = dy / len;
       }
-      sim.performBasicStrike();
-      syncLogDom();
+      triggerBasicStrike();
     }
   });
 
@@ -685,25 +764,24 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   });
   joystickEl.addEventListener("pointercancel", resetJoystick);
 
-  strikeBtn.addEventListener("click", () => {
-    sim.performBasicStrike();
-    syncLogDom();
-  });
-  skill1Btn.addEventListener("click", () => {
-    sim.performPrimarySkill();
-    syncLogDom();
-  });
-  skill2Btn.addEventListener("click", () => {
-    sim.performTacticalSkill();
-    syncLogDom();
-  });
+  strikeBtn.addEventListener("click", triggerBasicStrike);
+  skill1Btn.addEventListener("click", triggerPrimarySkill);
+  skill2Btn.addEventListener("click", triggerTacticalSkill);
   dashBtn.addEventListener("click", () => {
     if (sim.triggerDashGuard()) {
+      props.sfx.play("dash");
       syncLogDom();
     }
   });
   interactBtn.addEventListener("click", triggerInteract);
   fateBtn.addEventListener("click", triggerFate);
+
+  const sfxBtn = container.querySelector<HTMLButtonElement>("#toggle-sfx-btn");
+  sfxBtn?.addEventListener("click", () => {
+    const muted = props.sfx.toggleMute();
+    sfxBtn.textContent = muted ? "SFX Off" : "SFX On";
+    sfxBtn.setAttribute("aria-pressed", String(!muted));
+  });
 
   container.querySelector("#toggle-drawer-btn")?.addEventListener("click", () => {
     drawerOpen = !drawerOpen;
@@ -801,7 +879,32 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
     const prevLogLen = sim.eventLog.length;
     const biomeChanged = sim.step(inputX, inputY, dtSec);
+    if (sim.slot.stats.hp < prevHp) {
+      const lost = prevHp - sim.slot.stats.hp;
+      props.sfx.play("hurt");
+      fx.triggerShake(5, 0.2, reducedMotion);
+      fx.addFloatingText(sim.playerX, sim.playerY - 0.6, `-${lost}`, "#fb7185", 1.1);
+    }
+    prevHp = sim.slot.stats.hp;
+
+    if (sim.slot.level > prevLevel) {
+      prevLevel = sim.slot.level;
+      props.sfx.play("levelUp");
+      fx.addFloatingText(sim.playerX, sim.playerY - 0.9, `LEVEL ${sim.slot.level}!`, "#fde047", 1.3);
+    }
+
+    const currentBossId = sim.activeBoss?.spec.bossId ?? null;
+    if (prevBossId && !currentBossId) {
+      props.sfx.play("victory");
+      fx.triggerShake(8, 0.35, reducedMotion);
+      fx.addFloatingText(sim.playerX, sim.playerY - 0.9, "CALAMITY SLAIN!", "#fde047", 1.35);
+    }
+    prevBossId = currentBossId;
+
+    fx.step(dtSec, sim.playerX, sim.playerY, sim.currentBiome, reducedMotion);
+
     if (sim.runEnded) {
+      props.sfx.play(sim.runEnded.outcome === "victory" ? "victory" : "hurt");
       persistAutoSave();
       cleanup();
       props.onRunFinished(account, sim.snapshotSlot(), sim.runEnded.outcome, sim.runEnded.reason);
@@ -832,8 +935,9 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     ctx.fillStyle = "#09090b";
     ctx.fillRect(0, 0, viewW, viewH);
 
-    const originScreenX = viewW / 2 - cameraX;
-    const originScreenY = viewH / 2 - cameraY;
+    const shake = fx.getShakeOffset(reducedMotion);
+    const originScreenX = viewW / 2 - cameraX + shake.x;
+    const originScreenY = viewH / 2 - cameraY + shake.y;
 
     const minTx = Math.floor((cameraX - viewW / 2) / TILE_PX) - 1;
     const maxTx = Math.ceil((cameraX + viewW / 2) / TILE_PX) + 1;
@@ -1116,19 +1220,67 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     ctx.arc(playerSx + sim.facingX * 15, playerSy + sim.facingY * 15, 2.5, 0, Math.PI * 2);
     ctx.fill();
 
+    for (const p of fx.particles) {
+      const px = originScreenX + p.x * TILE_PX;
+      const py = originScreenY + p.y * TILE_PX;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, (p.life / p.maxLife) * p.alpha);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(px, py, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const ft of fx.floatingTexts) {
+      const fxX = originScreenX + ft.x * TILE_PX;
+      const fxY = originScreenY + ft.y * TILE_PX;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, ft.life / (ft.maxLife * 0.45));
+      ctx.font = `700 ${Math.round(12 * ft.scale)}px "JetBrains Mono", ui-monospace, monospace`;
+      ctx.textAlign = "center";
+      ctx.strokeStyle = "#09090b";
+      ctx.lineWidth = 3;
+      ctx.strokeText(ft.text, fxX, fxY);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, fxX, fxY);
+      ctx.restore();
+    }
+
     drawMinimap(viewW);
 
-    biomeEl.textContent = getBiomeName(sim.currentBiome);
-    coordsEl.textContent = `(${Math.floor(sim.playerX)}, ${Math.floor(sim.playerY)})`;
+    const biomeLabel = getBiomeName(sim.currentBiome);
+    if (hudCache.biome !== biomeLabel) {
+      hudCache.biome = biomeLabel;
+      biomeEl.textContent = biomeLabel;
+    }
+    const coordsLabel = `(${Math.floor(sim.playerX)}, ${Math.floor(sim.playerY)})`;
+    if (hudCache.coords !== coordsLabel) {
+      hudCache.coords = coordsLabel;
+      coordsEl.textContent = coordsLabel;
+    }
     const compass = sim.nearestBossGateSummary();
-    compassEl.textContent =
+    const compassLabel =
       compass.distance > 0 ? `Sanctum ${compass.dir} ${compass.distance}m` : compass.label;
+    if (hudCache.compass !== compassLabel) {
+      hudCache.compass = compassLabel;
+      compassEl.textContent = compassLabel;
+    }
     concludeBtn.classList.toggle("hidden", sim.slot.bossesDefeated.length === 0 || sim.activeBoss !== null);
     concludeBtn.classList.toggle("inline-flex", sim.slot.bossesDefeated.length > 0 && sim.activeBoss === null);
-    hpTextEl.textContent = `${sim.slot.stats.hp}/${sim.slot.stats.maxHp}`;
-    hpBarEl.style.width = `${Math.round((sim.slot.stats.hp / sim.slot.stats.maxHp) * 100)}%`;
-    stTextEl.textContent = `${sim.slot.stats.stamina}/${sim.slot.stats.maxStamina}`;
-    stBarEl.style.width = `${Math.round((sim.slot.stats.stamina / sim.slot.stats.maxStamina) * 100)}%`;
+
+    const hpLabel = `${sim.slot.stats.hp}/${sim.slot.stats.maxHp}`;
+    if (hudCache.hp !== hpLabel) {
+      hudCache.hp = hpLabel;
+      hpTextEl.textContent = hpLabel;
+      hpBarEl.style.width = `${Math.round((sim.slot.stats.hp / sim.slot.stats.maxHp) * 100)}%`;
+    }
+    const stLabel = `${sim.slot.stats.stamina}/${sim.slot.stats.maxStamina}`;
+    if (hudCache.st !== stLabel) {
+      hudCache.st = stLabel;
+      stTextEl.textContent = stLabel;
+      stBarEl.style.width = `${Math.round((sim.slot.stats.stamina / sim.slot.stats.maxStamina) * 100)}%`;
+    }
 
     strikeBtn.disabled = sim.strikeCooldown > 0 || sim.staminaFloat < BASIC_STRIKE_STAMINA;
     skill1Btn.disabled = sim.primaryCooldown > 0 || sim.staminaFloat < PRIMARY_SKILL_STAMINA;
@@ -1146,17 +1298,21 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
     const nearbyComp = sim.findNearestWanderingCompanion();
     const nearbyPoi = sim.findNearestPoi();
-    if (nearbyComp) {
-      interactBtn.disabled = false;
-      poiPromptEl.textContent = `[E] Companion Contract (d20): ${nearbyComp.name}`;
-      poiPromptEl.classList.remove("hidden");
-    } else if (nearbyPoi) {
-      interactBtn.disabled = false;
-      poiPromptEl.textContent = `[E] ${nearbyPoi.poi.label}${nearbyPoi.visited ? " (Claimed)" : ""}`;
-      poiPromptEl.classList.remove("hidden");
-    } else {
-      interactBtn.disabled = true;
-      poiPromptEl.classList.add("hidden");
+    const promptLabel = nearbyComp
+      ? `[E] Companion Contract (d20): ${nearbyComp.name}`
+      : nearbyPoi
+        ? `[E] ${nearbyPoi.poi.label}${nearbyPoi.visited ? " (Claimed)" : ""}`
+        : "";
+    if (hudCache.prompt !== promptLabel) {
+      hudCache.prompt = promptLabel;
+      if (promptLabel) {
+        interactBtn.disabled = false;
+        poiPromptEl.textContent = promptLabel;
+        poiPromptEl.classList.remove("hidden");
+      } else {
+        interactBtn.disabled = true;
+        poiPromptEl.classList.add("hidden");
+      }
     }
 
     if (sim.lastDiceRoll) {
