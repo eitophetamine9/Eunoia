@@ -1,0 +1,33 @@
+{
+  "licenseNotice": "Stand-in setting photographs via Wikimedia Commons (CC0, CC BY 2.0, CC BY-SA 3.0).",
+  "scenes": [
+    {
+      "slot": "hero_and_whispering_glade",
+      "file": "assets/scenes/photo-f61769724.jpg",
+      "author": "Austin Schmid (Unsplash via Wikimedia Commons)",
+      "license": "CC0 1.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Mist_around_a_forest_(Unsplash).jpg"
+    },
+    {
+      "slot": "ashen_citadel",
+      "file": "assets/scenes/photo-f186551998-1280.jpg",
+      "author": "Marc-Julien-Photography",
+      "license": "CC0 1.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Albi-cathedral-gothic-vault-geometry.jpg"
+    },
+    {
+      "slot": "sunken_forge",
+      "file": "assets/scenes/photo-f19496608.jpg",
+      "author": "Christopher Hogue Thompson",
+      "license": "CC BY-SA 3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Mount_Yasur_at_night_--_Lava_Explosion.JPG"
+    },
+    {
+      "slot": "fetid_mire",
+      "file": "assets/scenes/photo-f120101408.jpg",
+      "author": "Lorie Shaull",
+      "license": "CC BY 2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Morning_fog_at_McGregor_Marsh_in_McGregor,_Minnesota.jpg"
+    }
+  ]
+}
