@@ -11,9 +11,10 @@ import {
   SKILL_POOL,
   STARTER_CLASSES
 } from "../campaign/roster.ts";
-import type { BuildCalculator } from "../wasm/bridge.ts";
 import { escapeHtml } from "../utils/sanitize.ts";
+import type { BuildCalculator } from "../wasm/bridge.ts";
 import { PLAYABLE_RACES } from "./races.ts";
+import { getBiomeScene } from "./scenes.ts";
 
 export interface CampaignCreatorProps {
   account: AccountRecord;
@@ -66,39 +67,57 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
     const tacticalSkills = SKILL_POOL.filter((s) => s.slot === "tactical");
     const customAsset = getAsset("class_custom");
 
+    const previewBars = statsPreview.ok
+      ? [
+          { label: "Max HP", value: String(statsPreview.stats.maxHp), pct: Math.min(100, Math.round((statsPreview.stats.maxHp / 175) * 100)) },
+          { label: "Stamina", value: String(statsPreview.stats.maxStamina), pct: Math.min(100, Math.round((statsPreview.stats.maxStamina / 125) * 100)) },
+          { label: "Armor", value: String(statsPreview.stats.armor), pct: Math.min(100, Math.round((statsPreview.stats.armor / 24) * 100)) },
+          { label: "Attack", value: String(statsPreview.stats.attack), pct: Math.min(100, Math.round((statsPreview.stats.attack / 26) * 100)) },
+          { label: "Agility", value: String(statsPreview.stats.agility), pct: Math.min(100, Math.round((statsPreview.stats.agility / 24) * 100)) },
+          { label: "Perception", value: String(statsPreview.stats.perception), pct: Math.min(100, Math.round((statsPreview.stats.perception / 24) * 100)) },
+          { label: "Crit Setup", value: String(statsPreview.stats.critSetup), pct: Math.min(100, Math.round((statsPreview.stats.critSetup / 24) * 100)) },
+          { label: "Hazard Ward", value: `${statsPreview.stats.hazardResist}%`, pct: Math.min(100, Math.round((statsPreview.stats.hazardResist / 50) * 100)) }
+        ]
+      : [];
+
     container.innerHTML = `
-      <div class="space-y-6">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="space-y-8">
+        <div class="flex flex-wrap items-end justify-between gap-4 border-b border-[#262420] pb-5">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.2em] text-amber-400">New Campaign Forge</p>
-            <h2 class="font-serif text-2xl font-bold text-zinc-100">Assemble Your Expedition</h2>
+            <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">Campaign forge</p>
+            <h2 class="mt-1 font-serif text-2xl font-bold text-[#ece3d1] sm:text-3xl">Assemble your expedition</h2>
           </div>
           <button
             id="creator-cancel-btn"
             type="button"
-            class="rounded-lg border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
+            class="border border-[#3a342a] bg-[#0d0d10] px-4 py-2 text-xs font-bold uppercase tracking-[0.16em] text-[#c8bfad] transition hover:border-[#c9963b] hover:text-[#f0cf88]"
           >
-            Back to Hub
+            Back to archive
           </button>
         </div>
 
-        <form id="campaign-create-form" class="grid grid-cols-1 gap-6 lg:grid-cols-12" novalidate>
-          <div class="space-y-6 lg:col-span-8">
-            <section class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 sm:p-5">
-              <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">1. World &amp; Seed</h3>
-              <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <form id="campaign-create-form" class="grid grid-cols-1 gap-8 lg:grid-cols-12" novalidate>
+          <div class="space-y-8 lg:col-span-8">
+            <section class="border border-[#262420] bg-[#0d0d10] p-5 sm:p-6">
+              <div class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">01 / Realm, seed &amp; difficulty</div>
+
+              <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label for="camp-name" class="block text-xs font-medium text-zinc-400">Campaign Name</label>
+                  <label for="camp-name" class="block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a8a090]">
+                    Campaign name
+                  </label>
                   <input
                     id="camp-name"
                     type="text"
                     maxlength="32"
                     value="${escapeHtml(campaignName)}"
-                    class="mt-1.5 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-amber-400"
+                    class="mt-1.5 w-full border border-[#2d2a24] bg-[#08080a] px-3.5 py-2.5 text-sm text-[#ece3d1] transition focus:border-[#c9963b]"
                   />
                 </div>
                 <div>
-                  <label for="camp-seed" class="block text-xs font-medium text-zinc-400">World Seed</label>
+                  <label for="camp-seed" class="block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a8a090]">
+                    World seed
+                  </label>
                   <div class="mt-1.5 flex gap-2">
                     <input
                       id="camp-seed"
@@ -106,12 +125,12 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
                       min="1"
                       max="999999999"
                       value="${seed}"
-                      class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 outline-none focus:border-amber-400"
+                      class="w-full border border-[#2d2a24] bg-[#08080a] px-3.5 py-2.5 font-mono text-sm text-[#ece3d1] transition focus:border-[#c9963b]"
                     />
                     <button
                       id="reroll-seed-btn"
                       type="button"
-                      class="shrink-0 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-semibold text-amber-300 transition hover:border-amber-500/60"
+                      class="shrink-0 border border-[#3a342a] bg-[#141311] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#c9963b] transition hover:border-[#c9963b]"
                     >
                       Roll
                     </button>
@@ -119,104 +138,121 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
                 </div>
               </div>
 
-              <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <span class="block text-xs font-medium text-zinc-400">Starting Biome</span>
-                  <div class="mt-1.5 grid grid-cols-1 gap-2">
-                    ${BIOME_OPTIONS.map(
-                      (b) => `
+              <div class="mt-6">
+                <span class="block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a8a090]">Starting biome</span>
+                <div class="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  ${BIOME_OPTIONS.map((b) => {
+                    const scene = getBiomeScene(b.id);
+                    const active = biome === b.id;
+                    return `
                       <button
                         type="button"
                         data-biome-id="${b.id}"
-                        class="flex flex-col rounded-lg border px-3 py-2 text-left transition ${
-                          biome === b.id
-                            ? "border-amber-500/70 bg-amber-500/15 text-zinc-100"
-                            : "border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700"
+                        class="group relative h-24 overflow-hidden border text-left transition ${
+                          active
+                            ? "border-[#c9963b]"
+                            : "border-[#262420] hover:border-[#4a4133]"
                         }"
                       >
-                        <span class="text-xs font-semibold">${escapeHtml(b.name)}</span>
-                        <span class="text-[11px] text-zinc-500">${escapeHtml(b.ruler)}</span>
-                      </button>`
-                    ).join("")}
-                  </div>
+                        <img
+                          src="${scene.thumbSrc}"
+                          alt="${escapeHtml(scene.alt)}"
+                          loading="lazy"
+                          class="pointer-events-none absolute inset-0 h-full w-full object-cover brightness-[0.38] saturate-[0.7] transition duration-500 group-hover:scale-[1.04]"
+                        />
+                        <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08080a] via-[#08080a]/50 to-transparent"></div>
+                        <div class="relative flex h-full flex-col justify-end p-3">
+                          <span class="font-serif text-sm font-bold ${active ? "text-[#f0cf88]" : "text-[#ece3d1]"}">${escapeHtml(b.name)}</span>
+                          <span class="font-mono text-[10px] text-[#a8a090]">${escapeHtml(b.ruler)}</span>
+                        </div>
+                      </button>`;
+                  }).join("")}
                 </div>
-                <div>
-                  <span class="block text-xs font-medium text-zinc-400">Difficulty Tier</span>
-                  <div class="mt-1.5 grid grid-cols-1 gap-2">
-                    ${DIFFICULTY_OPTIONS.map(
-                      (d) => `
+              </div>
+
+              <div class="mt-6">
+                <span class="block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a8a090]">Difficulty tier</span>
+                <div class="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  ${DIFFICULTY_OPTIONS.map((d) => {
+                    const active = difficulty === d.id;
+                    return `
                       <button
                         type="button"
                         data-difficulty-id="${d.id}"
-                        class="flex flex-col rounded-lg border px-3 py-2 text-left transition ${
-                          difficulty === d.id
-                            ? "border-amber-500/70 bg-amber-500/15 text-zinc-100"
-                            : "border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700"
+                        class="flex flex-col border p-3 text-left transition ${
+                          active
+                            ? "border-[#c9963b] bg-[#c9963b]/12 text-[#f3ecdd]"
+                            : "border-[#262420] bg-[#0a0a0d] text-[#9e9687] hover:border-[#4a4133]"
                         }"
                       >
-                        <span class="text-xs font-semibold">${escapeHtml(d.name)}</span>
-                        <span class="text-[11px] text-zinc-500">${escapeHtml(d.summary)}</span>
-                      </button>`
-                    ).join("")}
-                  </div>
+                        <span class="font-serif text-xs font-bold uppercase tracking-wider ${active ? "text-[#f0cf88]" : "text-[#d7ccb8]"}">${escapeHtml(d.name)}</span>
+                        <span class="mt-1 text-[11px] leading-snug text-[#8d8577]">${escapeHtml(d.summary)}</span>
+                      </button>`;
+                  }).join("")}
                 </div>
               </div>
             </section>
 
-            <section class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 sm:p-5">
-              <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">2. Lineage (4 Races)</h3>
-              <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <section class="border border-[#262420] bg-[#0d0d10] p-5 sm:p-6">
+              <div class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">02 / Lineage</div>
+              <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 ${PLAYABLE_RACES.map((race) => {
                   const asset = getAsset(race.assetId);
+                  const active = raceId === race.assetId;
                   return `
                     <button
                       type="button"
                       data-race-id="${race.assetId}"
-                      class="flex items-start gap-3 rounded-xl border p-3 text-left transition ${
-                        raceId === race.assetId
-                          ? "border-amber-500/80 bg-amber-500/15"
-                          : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-700"
+                      class="flex items-start gap-3.5 border p-3.5 text-left transition ${
+                        active
+                          ? "border-[#c9963b] bg-[#c9963b]/12"
+                          : "border-[#262420] bg-[#0a0a0d] hover:border-[#4a4133]"
                       }"
                     >
-                      ${asset ? renderPlaceholderSvg(asset, 40) : ""}
+                      <div class="shrink-0 border border-[#332e26] bg-[#08080a] p-1">
+                        ${asset ? renderPlaceholderSvg(asset, 38) : ""}
+                      </div>
                       <div class="min-w-0">
-                        <div class="text-sm font-bold text-zinc-100">${escapeHtml(race.name)}</div>
-                        <div class="text-[11px] text-amber-300/90">${escapeHtml(race.epithet)}</div>
-                        <div class="mt-1 text-[11px] text-zinc-400">${escapeHtml(race.traits.join(" · "))}</div>
+                        <div class="font-serif text-sm font-bold text-[#ece3d1]">${escapeHtml(race.name)}</div>
+                        <div class="font-mono text-[10px] uppercase tracking-wider text-[#c9963b]">${escapeHtml(race.epithet)}</div>
+                        <div class="mt-1 text-[11px] text-[#8d8577]">${escapeHtml(race.traits.join(" · "))}</div>
                       </div>
                     </button>`;
                 }).join("")}
               </div>
             </section>
 
-            <section class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 sm:p-5">
+            <section class="border border-[#262420] bg-[#0d0d10] p-5 sm:p-6">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">3. Class &amp; Custom Builder</h3>
+                <div class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">03 / Calling &amp; custom builder</div>
                 ${
                   unlocked
-                    ? `<span class="rounded-full border border-amber-500/40 bg-amber-950/40 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">Custom Class Unlocked</span>`
-                    : `<button type="button" id="goto-milestone-settings" class="text-[11px] font-medium text-amber-300 underline hover:text-amber-200">How to unlock Custom Class?</button>`
+                    ? `<span class="border border-[#c9963b]/50 bg-[#c9963b]/12 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#f0cf88]">Custom Class Unlocked</span>`
+                    : `<button type="button" id="goto-milestone-settings" class="font-mono text-[11px] text-[#c9963b] underline hover:text-[#f0cf88]">Unlock in Milestones &amp; Settings</button>`
                 }
               </div>
 
-              <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 ${STARTER_CLASSES.map((cls) => {
                   const asset = getAsset(cls.id);
+                  const active = classId === cls.id;
                   return `
                     <button
                       type="button"
                       data-class-id="${cls.id}"
-                      class="flex items-start gap-3 rounded-xl border p-3 text-left transition ${
-                        classId === cls.id
-                          ? "border-amber-500/80 bg-amber-500/15"
-                          : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-700"
+                      class="flex items-start gap-3.5 border p-3.5 text-left transition ${
+                        active
+                          ? "border-[#c9963b] bg-[#c9963b]/12"
+                          : "border-[#262420] bg-[#0a0a0d] hover:border-[#4a4133]"
                       }"
                     >
-                      ${asset ? renderPlaceholderSvg(asset, 38) : ""}
+                      <div class="shrink-0 border border-[#332e26] bg-[#08080a] p-1">
+                        ${asset ? renderPlaceholderSvg(asset, 34) : ""}
+                      </div>
                       <div class="min-w-0">
-                        <div class="text-sm font-bold text-zinc-100">${escapeHtml(cls.name)}</div>
-                        <div class="text-[11px] text-sky-300">${escapeHtml(cls.role)}</div>
-                        <div class="mt-1 text-[11px] text-zinc-400">${escapeHtml(cls.summary)}</div>
+                        <div class="font-serif text-sm font-bold text-[#ece3d1]">${escapeHtml(cls.name)}</div>
+                        <div class="font-mono text-[10px] uppercase tracking-wider text-[#9e9687]">${escapeHtml(cls.role)}</div>
+                        <div class="mt-1 text-[11px] leading-snug text-[#8d8577]">${escapeHtml(cls.summary)}</div>
                       </div>
                     </button>`;
                 }).join("")}
@@ -225,31 +261,33 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
                   type="button"
                   data-class-id="class_custom"
                   ${unlocked ? "" : "disabled"}
-                  class="flex items-start gap-3 rounded-xl border p-3 text-left transition sm:col-span-2 ${
+                  class="flex items-start gap-3.5 border p-3.5 text-left transition sm:col-span-2 ${
                     !unlocked
-                      ? "cursor-not-allowed border-zinc-800/80 bg-zinc-950/40 opacity-60"
+                      ? "cursor-not-allowed border-[#22201c] bg-[#09090c] opacity-55"
                       : classId === "class_custom"
-                        ? "border-amber-400 bg-amber-500/15"
-                        : "border-amber-500/40 bg-zinc-950/70 hover:border-amber-400/80"
+                        ? "border-[#c9963b] bg-[#c9963b]/15"
+                        : "border-[#4a3e28] bg-[#12100c] hover:border-[#c9963b]"
                   }"
                 >
-                  ${customAsset ? renderPlaceholderSvg(customAsset, 40) : ""}
+                  <div class="shrink-0 border border-[#3a342a] bg-[#08080a] p-1">
+                    ${customAsset ? renderPlaceholderSvg(customAsset, 36) : ""}
+                  </div>
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="text-sm font-bold text-amber-200">Custom Class Builder</span>
-                      <span class="rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                      <span class="font-serif text-sm font-bold text-[#f0cf88]">Custom Class Builder</span>
+                      <span class="border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
                         unlocked
-                          ? "bg-emerald-950 text-emerald-300 ring-1 ring-emerald-500/40"
-                          : "bg-zinc-900 text-zinc-400 ring-1 ring-zinc-700"
+                          ? "border-[#3d8b6e]/60 bg-[#0d1914] text-[#6ee7b7]"
+                          : "border-[#332e26] bg-[#141311] text-[#8d8577]"
                       }">
-                        ${unlocked ? "Unlocked" : "Milestone Locked"}
+                        ${unlocked ? "Unlocked" : "Milestone locked"}
                       </span>
                     </div>
-                    <p class="mt-1 text-[11px] text-zinc-400">
+                    <p class="mt-1 text-[11px] text-[#9e9687]">
                       ${
                         unlocked
-                          ? "Allocate 10 deterministic stat points and pair any Primary + Tactical skill."
-                          : "Locked until you defeat 1 Calamity Boss, complete 1 run, or enable the Dev Toggle in Settings."
+                          ? "Allocate 10 deterministic stat points (max 5 per attribute) and pair any Primary + Tactical skill."
+                          : "Locked until you slay 1 Calamity Boss, complete 1 run, or enable the Dev Toggle in Settings."
                       }
                     </p>
                   </div>
@@ -259,49 +297,51 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
               ${
                 unlocked && classId === "class_custom"
                   ? `
-                <div class="mt-4 space-y-4 rounded-xl border border-amber-500/40 bg-zinc-950/80 p-4">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-bold uppercase tracking-wider text-amber-300">Custom Class Configuration</span>
-                    <span class="font-mono text-xs ${
-                      remainingPoints === 0 ? "text-emerald-300" : "text-amber-300"
+                <div class="mt-5 space-y-5 border border-[#4a3e28] bg-[#0a0a0d] p-4 sm:p-5">
+                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#262420] pb-3">
+                    <span class="font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#c9963b]">Custom calling ledger</span>
+                    <span class="font-mono text-xs font-bold ${
+                      remainingPoints === 0 ? "text-[#6ee7b7]" : "text-[#f0cf88]"
                     }">
-                      Budget: ${usedPoints} / ${CUSTOM_CLASS_BUDGET} (${remainingPoints} left)
+                      ${usedPoints} / ${CUSTOM_CLASS_BUDGET} pts (${remainingPoints} remaining)
                     </span>
                   </div>
 
                   <div>
-                    <label for="custom-class-name" class="block text-xs font-medium text-zinc-400">Custom Class Name</label>
+                    <label for="custom-class-name" class="block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a8a090]">
+                      Custom class title
+                    </label>
                     <input
                       id="custom-class-name"
                       type="text"
                       maxlength="24"
                       value="${escapeHtml(customSpec.name)}"
-                      class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-amber-400"
+                      class="mt-1.5 w-full border border-[#2d2a24] bg-[#08080a] px-3 py-2 text-sm text-[#ece3d1] focus:border-[#c9963b]"
                     />
                   </div>
 
-                  <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     ${CUSTOM_STAT_ROWS.map((row) => {
                       const val = customSpec[row.key];
                       return `
-                        <div class="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-2">
+                        <div class="flex items-center justify-between border border-[#262420] bg-[#0d0d10] px-3 py-2.5">
                           <div>
-                            <div class="text-xs font-semibold text-zinc-200">${row.label}</div>
-                            <div class="text-[10px] text-zinc-500">${row.effect}</div>
+                            <div class="text-xs font-semibold text-[#ece3d1]">${row.label}</div>
+                            <div class="font-mono text-[10px] text-[#7c7568]">${row.effect}</div>
                           </div>
                           <div class="flex items-center gap-2">
                             <button
                               type="button"
                               data-stat-dec="${row.key}"
                               ${val <= 0 ? "disabled" : ""}
-                              class="h-6 w-6 rounded border border-zinc-700 bg-zinc-950 text-xs font-bold text-zinc-200 disabled:opacity-35"
+                              class="h-6 w-6 border border-[#3a342a] bg-[#08080a] font-mono text-xs font-bold text-[#ece3d1] transition hover:border-[#c9963b] disabled:opacity-30"
                             >-</button>
-                            <span class="w-4 text-center font-mono text-xs font-bold text-amber-300">${val}</span>
+                            <span class="w-4 text-center font-mono text-xs font-bold text-[#f0cf88]">${val}</span>
                             <button
                               type="button"
                               data-stat-inc="${row.key}"
                               ${val >= CUSTOM_CLASS_MAX_STAT || remainingPoints <= 0 ? "disabled" : ""}
-                              class="h-6 w-6 rounded border border-zinc-700 bg-zinc-950 text-xs font-bold text-zinc-200 disabled:opacity-35"
+                              class="h-6 w-6 border border-[#3a342a] bg-[#08080a] font-mono text-xs font-bold text-[#ece3d1] transition hover:border-[#c9963b] disabled:opacity-30"
                             >+</button>
                           </div>
                         </div>`;
@@ -310,10 +350,10 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
 
                   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label for="custom-primary-skill" class="block text-xs font-medium text-zinc-400">Primary Skill</label>
+                      <label for="custom-primary-skill" class="block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a8a090]">Primary skill</label>
                       <select
                         id="custom-primary-skill"
-                        class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                        class="mt-1.5 w-full border border-[#2d2a24] bg-[#08080a] px-3 py-2 text-xs text-[#ece3d1] focus:border-[#c9963b]"
                       >
                         ${primarySkills
                           .map(
@@ -324,10 +364,10 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
                       </select>
                     </div>
                     <div>
-                      <label for="custom-tactical-skill" class="block text-xs font-medium text-zinc-400">Tactical Skill</label>
+                      <label for="custom-tactical-skill" class="block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a8a090]">Tactical skill</label>
                       <select
                         id="custom-tactical-skill"
-                        class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                        class="mt-1.5 w-full border border-[#2d2a24] bg-[#08080a] px-3 py-2 text-xs text-[#ece3d1] focus:border-[#c9963b]"
                       >
                         ${tacticalSkills
                           .map(
@@ -344,61 +384,48 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
             </section>
           </div>
 
-          <aside class="space-y-4 lg:col-span-4">
-            <div class="sticky top-6 rounded-xl border border-zinc-800 bg-zinc-900/85 p-5">
-              <h3 class="text-xs font-semibold uppercase tracking-wider text-amber-400">Deterministic Stat Preview</h3>
-              ${
-                statsPreview.ok
-                  ? `
-                <div class="mt-4 grid grid-cols-2 gap-2.5 text-xs">
-                  <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
-                    <div class="text-zinc-500">Max HP</div>
-                    <div class="mt-0.5 font-mono text-base font-bold text-rose-300">${statsPreview.stats.maxHp}</div>
-                  </div>
-                  <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
-                    <div class="text-zinc-500">Stamina</div>
-                    <div class="mt-0.5 font-mono text-base font-bold text-amber-300">${statsPreview.stats.maxStamina}</div>
-                  </div>
-                  <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
-                    <div class="text-zinc-500">Armor</div>
-                    <div class="mt-0.5 font-mono text-base font-bold text-sky-300">${statsPreview.stats.armor}</div>
-                  </div>
-                  <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
-                    <div class="text-zinc-500">Attack</div>
-                    <div class="mt-0.5 font-mono text-base font-bold text-zinc-100">${statsPreview.stats.attack}</div>
-                  </div>
-                  <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
-                    <div class="text-zinc-500">Agility</div>
-                    <div class="mt-0.5 font-mono text-base font-bold text-emerald-300">${statsPreview.stats.agility}</div>
-                  </div>
-                  <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
-                    <div class="text-zinc-500">Perception</div>
-                    <div class="mt-0.5 font-mono text-base font-bold text-indigo-300">${statsPreview.stats.perception}</div>
-                  </div>
-                  <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
-                    <div class="text-zinc-500">Crit Setup</div>
-                    <div class="mt-0.5 font-mono text-base font-bold text-orange-300">${statsPreview.stats.critSetup}</div>
-                  </div>
-                  <div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
-                    <div class="text-zinc-500">Hazard Resist</div>
-                    <div class="mt-0.5 font-mono text-base font-bold text-lime-300">${statsPreview.stats.hazardResist}%</div>
-                  </div>
-                </div>`
-                  : `<p class="mt-3 text-xs text-amber-300">Complete custom class allocation (${usedPoints}/${CUSTOM_CLASS_BUDGET} pts) to preview stats.</p>`
-              }
+          <aside class="lg:col-span-4">
+            <div class="sticky top-6 border border-[#332e26] bg-[#0d0d10]">
+              <div class="h-px w-full bg-gradient-to-r from-transparent via-[#c9963b]/70 to-transparent"></div>
+              <div class="p-5">
+                <p class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c9963b]">Deterministic sheet</p>
+                <h3 class="mt-1 font-serif text-lg font-bold text-[#ece3d1]">Starting attributes</h3>
 
-              ${
-                errorMessage
-                  ? `<div role="alert" class="mt-4 rounded-lg border border-rose-500/50 bg-rose-950/60 p-3 text-xs text-rose-200">${escapeHtml(errorMessage)}</div>`
-                  : ""
-              }
+                ${
+                  statsPreview.ok
+                    ? `
+                  <div class="mt-4 space-y-2.5">
+                    ${previewBars
+                      .map(
+                        (bar) => `
+                      <div class="border border-[#24221e] bg-[#09090c] px-3 py-2">
+                        <div class="flex items-center justify-between text-xs">
+                          <span class="text-[#9e9687]">${bar.label}</span>
+                          <span class="font-mono font-bold text-[#ece3d1]">${bar.value}</span>
+                        </div>
+                        <div class="mt-1.5 h-1 bg-[#1e1b18]">
+                          <div class="h-full bg-[#c9963b]" style="width: ${bar.pct}%"></div>
+                        </div>
+                      </div>`
+                      )
+                      .join("")}
+                  </div>`
+                    : `<p class="mt-4 border-l-2 border-[#c9963b] bg-[#14110b] px-3 py-2.5 text-xs text-[#f0cf88]">Allocate all ${CUSTOM_CLASS_BUDGET} points (${usedPoints}/${CUSTOM_CLASS_BUDGET}) to compute attributes.</p>`
+                }
 
-              <button
-                type="submit"
-                class="mt-5 w-full rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-zinc-950 transition hover:bg-amber-400"
-              >
-                Create Campaign Slot
-              </button>
+                ${
+                  errorMessage
+                    ? `<div role="alert" class="mt-4 border border-[#9f2c2c] bg-[#1a0c0d] p-3 text-xs text-[#f5b7b7]">${escapeHtml(errorMessage)}</div>`
+                    : ""
+                }
+
+                <button
+                  type="submit"
+                  class="mt-6 w-full border border-[#d9a441] bg-[#c9963b] px-4 py-3 text-xs font-bold uppercase tracking-[0.2em] text-[#08080a] transition hover:-translate-y-0.5 hover:bg-[#d8a74c] active:translate-y-0"
+                >
+                  Forge campaign slot
+                </button>
+              </div>
             </div>
           </aside>
         </form>

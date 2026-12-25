@@ -169,12 +169,12 @@ function renderDiceBannerHtml(outcome: DiceRollOutcome): string {
   const bonusDie = outcome.bonusDieSides ? getAsset(`dice_d${outcome.bonusDieSides}`) : undefined;
   const tierColors =
     outcome.tier === "critical_success"
-      ? "border-amber-400 bg-amber-950/90 text-amber-100"
+      ? "border-[#c9963b] bg-[#141009]/95 text-[#f3ecdd]"
       : outcome.tier === "success"
-        ? "border-emerald-400/80 bg-emerald-950/90 text-emerald-100"
+        ? "border-[#3d8b6e] bg-[#0a1410]/95 text-[#d7efe4]"
         : outcome.tier === "partial"
-          ? "border-sky-400/80 bg-sky-950/90 text-sky-100"
-          : "border-rose-500/80 bg-rose-950/90 text-rose-100";
+          ? "border-[#4c6f8c] bg-[#0b1117]/95 text-[#d8e6f2]"
+          : "border-[#9f2c2c] bg-[#180b0c]/95 text-[#f2c6c6]";
 
   const triggerLabel = outcome.trigger.replaceAll("_", " ").toUpperCase();
   const mathDetail = `d${outcome.dieSides}(${outcome.rawRoll})${
@@ -186,17 +186,17 @@ function renderDiceBannerHtml(outcome: DiceRollOutcome): string {
   }`;
 
   return `
-    <div class="flex items-center gap-3 rounded-xl border px-3.5 py-2.5 shadow-2xl backdrop-blur ${tierColors}">
-      <div class="flex shrink-0 items-center gap-1">
-        ${mainDie ? renderPlaceholderSvg(mainDie, 34) : ""}
-        ${bonusDie ? renderPlaceholderSvg(bonusDie, 24) : ""}
+    <div class="flex items-center gap-3.5 border px-4 py-3 shadow-2xl shadow-black/80 backdrop-blur ${tierColors}">
+      <div class="flex shrink-0 items-center gap-1.5 border border-white/10 bg-[#08080a] p-1">
+        ${mainDie ? renderPlaceholderSvg(mainDie, 32) : ""}
+        ${bonusDie ? renderPlaceholderSvg(bonusDie, 22) : ""}
       </div>
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-[10px] font-bold tracking-widest uppercase">${escapeHtml(triggerLabel)}</span>
-          <span class="rounded bg-black/35 px-1.5 py-0.5 font-mono text-[10px] font-bold">${escapeHtml(mathDetail)}</span>
+          <span class="font-serif text-[11px] font-bold tracking-[0.16em] uppercase text-[#f0cf88]">${escapeHtml(triggerLabel)}</span>
+          <span class="border border-white/10 bg-black/50 px-1.5 py-0.5 font-mono text-[10px] font-bold">${escapeHtml(mathDetail)}</span>
         </div>
-        <p class="mt-0.5 text-xs leading-snug">${escapeHtml(outcome.summary)}</p>
+        <p class="mt-1 text-xs leading-snug opacity-90">${escapeHtml(outcome.summary)}</p>
       </div>
     </div>
   `;
@@ -281,55 +281,55 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   let activePointerId: number | null = null;
 
   container.innerHTML = `
-    <div class="flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100 select-none">
-      <header class="z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950/95 px-3 py-2.5 sm:px-4">
-        <div class="flex min-w-0 items-center gap-2.5">
+    <div class="flex h-screen flex-col overflow-hidden bg-[#08080a] text-[#e5dcc8] select-none">
+      <header class="z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#262420] bg-[#08080a]/95 px-3 py-2.5 sm:px-4">
+        <div class="flex min-w-0 items-center gap-3">
           <button
             id="world-exit-btn"
             type="button"
-            class="shrink-0 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-amber-500/60"
+            class="shrink-0 border border-[#3a342a] bg-[#0d0d10] px-2.5 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#c8bfad] transition hover:border-[#c9963b] hover:text-[#f0cf88]"
           >
-            &larr; Hub
+            &larr; Archive
           </button>
           <div class="min-w-0">
             <div class="flex items-center gap-2">
-              <span class="truncate text-sm font-bold text-zinc-100">${escapeHtml(props.slot.campaignName)}</span>
-              <span id="hud-biome" class="rounded bg-zinc-800 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+              <span class="truncate font-serif text-sm font-bold text-[#f3ecdd]">${escapeHtml(props.slot.campaignName)}</span>
+              <span id="hud-biome" class="border border-[#332e26] bg-[#12110e] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#c9963b]">
                 ${escapeHtml(getBiomeName(sim.currentBiome))}
               </span>
             </div>
-            <div class="flex flex-wrap items-center gap-x-2.5 text-[11px] text-zinc-400">
+            <div class="flex flex-wrap items-center gap-x-2.5 text-[11px] text-[#9e9687]">
               <span id="hud-level">${escapeHtml(getClassName(props.slot.classId, props.slot.customClass))} Lv ${sim.slot.level}</span>
               <span id="hud-coords" class="font-mono">(${Math.floor(sim.playerX)}, ${Math.floor(sim.playerY)})</span>
-              <span id="hud-compass" class="font-mono text-amber-300/90"></span>
-              <span class="hidden font-mono text-zinc-500 sm:inline">Seed #${props.slot.seed}</span>
+              <span id="hud-compass" class="font-mono text-[#c9963b]"></span>
+              <span class="hidden font-mono text-[#6f685c] sm:inline">Seed #${props.slot.seed}</span>
             </div>
           </div>
         </div>
 
         <div class="flex items-center gap-2.5">
-          <div class="flex items-center gap-2 text-[11px]">
+          <div class="flex items-center gap-2.5 text-[11px]">
             <div class="w-24 sm:w-28">
-              <div class="flex justify-between font-mono text-[10px] text-rose-300">
+              <div class="flex justify-between font-mono text-[10px] text-[#d98a8a]">
                 <span>HP</span>
                 <span id="hud-hp-text">${sim.slot.stats.hp}/${sim.slot.stats.maxHp}</span>
               </div>
-              <div class="mt-0.5 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                <div id="hud-hp-bar" class="h-full bg-rose-500 transition-all" style="width: 100%"></div>
+              <div class="mt-0.5 h-1.5 border border-[#2d2020] bg-[#140e0e]">
+                <div id="hud-hp-bar" class="h-full bg-[#a83232] transition-all" style="width: 100%"></div>
               </div>
             </div>
             <div class="w-24 sm:w-28">
-              <div class="flex justify-between font-mono text-[10px] text-amber-300">
+              <div class="flex justify-between font-mono text-[10px] text-[#d4b06a]">
                 <span>ST</span>
                 <span id="hud-st-text">${sim.slot.stats.stamina}/${sim.slot.stats.maxStamina}</span>
               </div>
-              <div class="mt-0.5 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                <div id="hud-st-bar" class="h-full bg-amber-400 transition-all" style="width: 100%"></div>
+              <div class="mt-0.5 h-1.5 border border-[#2d281c] bg-[#14120c]">
+                <div id="hud-st-bar" class="h-full bg-[#c9963b] transition-all" style="width: 100%"></div>
               </div>
             </div>
           </div>
 
-          <span id="hud-save-status" class="hidden rounded-full border border-emerald-500/30 bg-emerald-950/40 px-2.5 py-0.5 text-[10px] font-medium text-emerald-300 md:inline">
+          <span id="hud-save-status" class="hidden border border-[#253b31] bg-[#0c1611] px-2 py-0.5 font-mono text-[10px] text-[#7cc4a6] md:inline">
             ${lastSavedLabel}
           </span>
 
@@ -338,16 +338,16 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
             type="button"
             class="${
               sim.slot.bossesDefeated.length > 0 ? "inline-flex" : "hidden"
-            } rounded-lg border border-amber-400/60 bg-amber-500/20 px-2.5 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/30"
+            } border border-[#d9a441] bg-[#c9963b] px-2.5 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#08080a] transition hover:bg-[#d8a74c]"
           >
-            Claim Victory
+            Claim victory
           </button>
 
           <button
             id="toggle-sfx-btn"
             type="button"
             aria-pressed="${!props.sfx.isMuted()}"
-            class="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-amber-500/50"
+            class="border border-[#332e26] bg-[#0d0d10] px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#c8bfad] transition hover:border-[#c9963b]"
           >
             ${props.sfx.isMuted() ? "SFX Off" : "SFX On"}
           </button>
@@ -355,67 +355,67 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           <button
             id="toggle-drawer-btn"
             type="button"
-            class="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-amber-500/50"
+            class="border border-[#332e26] bg-[#0d0d10] px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#c8bfad] transition hover:border-[#c9963b]"
           >
-            Log
+            Chronicle
           </button>
         </div>
       </header>
 
       <div class="relative flex min-h-0 flex-1 overflow-hidden">
-        <div id="world-viewport" class="relative flex-1 overflow-hidden bg-zinc-950">
+        <div id="world-viewport" class="relative flex-1 overflow-hidden bg-[#08080a]">
           <canvas id="world-canvas" class="block h-full w-full cursor-crosshair"></canvas>
 
           <div
             id="boss-hud-bar"
-            class="pointer-events-none absolute top-3 left-1/2 z-20 hidden w-[92%] max-w-lg -translate-x-1/2 rounded-xl border border-rose-500/60 bg-zinc-950/92 px-4 py-2.5 shadow-2xl backdrop-blur"
+            class="pointer-events-none absolute top-3 left-1/2 z-20 hidden w-[92%] max-w-xl -translate-x-1/2 border border-[#5c2525] bg-[#0d090a]/95 px-4 py-3 shadow-2xl shadow-black/85 backdrop-blur"
           >
-            <div class="flex items-center justify-between gap-2 text-xs">
-              <span id="boss-hud-name" class="font-serif font-bold text-rose-100"></span>
-              <span id="boss-hud-phase" class="rounded bg-rose-950 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-300 ring-1 ring-rose-500/50"></span>
+            <div class="flex items-center justify-between gap-2">
+              <span id="boss-hud-name" class="font-serif text-sm font-bold tracking-wide text-[#f3ecdd]"></span>
+              <span id="boss-hud-phase" class="border border-[#c9963b]/50 bg-[#181209] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#f0cf88]"></span>
             </div>
-            <div class="mt-1.5 h-2.5 overflow-hidden rounded-full bg-zinc-800">
-              <div id="boss-hud-fill" class="h-full bg-gradient-to-r from-rose-600 to-amber-500 transition-all" style="width: 100%"></div>
+            <div class="mt-2 h-2 border border-[#3a1d1d] bg-[#170c0c]">
+              <div id="boss-hud-fill" class="h-full bg-gradient-to-r from-[#8c1d1d] via-[#b83227] to-[#c9963b] transition-all" style="width: 100%"></div>
             </div>
-            <div id="boss-hud-hp" class="mt-1 text-right font-mono text-[10px] text-rose-200"></div>
+            <div id="boss-hud-hp" class="mt-1 text-right font-mono text-[10px] text-[#d9a6a6]"></div>
           </div>
 
           <div
             id="dice-banner"
             role="status"
             aria-live="polite"
-            class="pointer-events-none absolute top-20 left-1/2 z-20 hidden w-[92%] max-w-md -translate-x-1/2"
+            class="pointer-events-none absolute top-24 left-1/2 z-20 hidden w-[92%] max-w-md -translate-x-1/2"
           ></div>
 
           <div
             id="poi-prompt"
             role="status"
             aria-live="polite"
-            class="pointer-events-none absolute top-36 left-1/2 hidden -translate-x-1/2 rounded-full border border-amber-400/50 bg-zinc-950/90 px-3.5 py-1 text-xs font-semibold text-amber-200 shadow-lg"
+            class="pointer-events-none absolute top-40 left-1/2 hidden -translate-x-1/2 border border-[#c9963b]/60 bg-[#0d0d10]/95 px-3.5 py-1.5 font-mono text-xs font-semibold text-[#f0cf88] shadow-lg"
           ></div>
 
-          <div class="pointer-events-none absolute bottom-3 left-4 hidden rounded-lg border border-zinc-800/90 bg-zinc-950/80 px-3 py-1.5 text-[11px] text-zinc-400 lg:block">
-            <span class="font-mono text-zinc-200">WASD</span> Move &middot;
-            <span class="font-mono text-zinc-200">Click/J</span> Strike &middot;
-            <span class="font-mono text-zinc-200">1/2</span> Skills &middot;
-            <span class="font-mono text-zinc-200">Space</span> Dash/Guard &middot;
-            <span class="font-mono text-zinc-200">E</span> Interact &middot;
-            <span class="font-mono text-zinc-200">F</span> Fate Override
+          <div class="pointer-events-none absolute bottom-3 left-4 hidden border border-[#262420] bg-[#08080a]/85 px-3 py-1.5 font-mono text-[11px] text-[#8d8577] lg:block">
+            <span class="text-[#ece3d1]">WASD</span> Move &middot;
+            <span class="text-[#ece3d1]">Click/J</span> Strike &middot;
+            <span class="text-[#ece3d1]">1/2</span> Skills &middot;
+            <span class="text-[#ece3d1]">Space</span> Dash &middot;
+            <span class="text-[#ece3d1]">E</span> Interact &middot;
+            <span class="text-[#ece3d1]">F</span> Fate
           </div>
 
           <div class="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex items-end justify-between px-3 sm:px-4 lg:bottom-4">
             <div
               id="virtual-joystick"
-              class="pointer-events-auto relative flex h-28 w-28 touch-none items-center justify-center rounded-full border border-zinc-700/80 bg-zinc-900/65 shadow-xl backdrop-blur sm:h-32 sm:w-32 lg:hidden"
+              class="pointer-events-auto relative flex h-28 w-28 touch-none items-center justify-center rounded-full border border-[#3a342a] bg-[#0d0d10]/80 shadow-xl backdrop-blur sm:h-32 sm:w-32 lg:hidden"
               aria-label="Virtual movement joystick"
             >
-              <span class="pointer-events-none absolute top-2 text-[10px] font-bold text-zinc-500">N</span>
-              <span class="pointer-events-none absolute bottom-2 text-[10px] font-bold text-zinc-500">S</span>
-              <span class="pointer-events-none absolute left-2.5 text-[10px] font-bold text-zinc-500">W</span>
-              <span class="pointer-events-none absolute right-2.5 text-[10px] font-bold text-zinc-500">E</span>
+              <span class="pointer-events-none absolute top-2 font-mono text-[10px] font-bold text-[#7c7568]">N</span>
+              <span class="pointer-events-none absolute bottom-2 font-mono text-[10px] font-bold text-[#7c7568]">S</span>
+              <span class="pointer-events-none absolute left-2.5 font-mono text-[10px] font-bold text-[#7c7568]">W</span>
+              <span class="pointer-events-none absolute right-2.5 font-mono text-[10px] font-bold text-[#7c7568]">E</span>
               <div
                 id="joystick-puck"
-                class="pointer-events-none h-11 w-11 rounded-full border-2 border-amber-400/80 bg-amber-500/25 shadow-md"
+                class="pointer-events-none h-11 w-11 rounded-full border-2 border-[#c9963b] bg-[#c9963b]/25 shadow-md"
               ></div>
             </div>
 
@@ -423,42 +423,42 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
               <button
                 id="btn-strike"
                 type="button"
-                class="rounded-xl border border-rose-500/60 bg-rose-950/75 px-3 py-2 text-xs font-bold text-rose-100 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
+                class="border border-[#9f2c2c] bg-[#1e0c0d]/95 px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#f5c2c2] shadow-lg transition hover:border-[#d9534f] active:scale-95 disabled:opacity-35"
               >
                 Strike [J]
               </button>
               <button
                 id="btn-skill-1"
                 type="button"
-                class="rounded-xl border border-amber-500/50 bg-zinc-900/85 px-2.5 py-2 text-xs font-semibold text-amber-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
+                class="border border-[#c9963b]/60 bg-[#14110b]/95 px-2.5 py-2 font-mono text-xs font-semibold text-[#f0cf88] shadow-lg transition hover:border-[#c9963b] active:scale-95 disabled:opacity-35"
               >
                 1: ${escapeHtml(primarySkillName)}
               </button>
               <button
                 id="btn-skill-2"
                 type="button"
-                class="rounded-xl border border-violet-500/50 bg-zinc-900/85 px-2.5 py-2 text-xs font-semibold text-violet-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
+                class="border border-[#4a4133] bg-[#111012]/95 px-2.5 py-2 font-mono text-xs font-semibold text-[#d7ccb8] shadow-lg transition hover:border-[#c9963b] active:scale-95 disabled:opacity-35"
               >
                 2: ${escapeHtml(tacticalSkillName)}
               </button>
               <button
                 id="btn-dash"
                 type="button"
-                class="rounded-xl border border-sky-500/50 bg-zinc-900/85 px-2.5 py-2 text-xs font-bold text-sky-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
+                class="border border-[#3a4d5c] bg-[#0c1217]/95 px-2.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#b7d3e8] shadow-lg transition hover:border-[#6da0c4] active:scale-95 disabled:opacity-35"
               >
                 Dash
               </button>
               <button
                 id="btn-interact"
                 type="button"
-                class="rounded-xl border border-emerald-500/50 bg-zinc-900/85 px-2.5 py-2 text-xs font-bold text-emerald-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
+                class="border border-[#3d8b6e]/70 bg-[#0b1712]/95 px-2.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#9de3c6] shadow-lg transition hover:border-[#6ee7b7] active:scale-95 disabled:opacity-35"
               >
                 Interact [E]
               </button>
               <button
                 id="btn-fate"
                 type="button"
-                class="rounded-xl border border-yellow-500/50 bg-zinc-900/85 px-2.5 py-2 text-xs font-bold text-yellow-200 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-40"
+                class="border border-[#c9963b]/70 bg-[#171209]/95 px-2.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#f0cf88] shadow-lg transition hover:border-[#e6b95c] active:scale-95 disabled:opacity-35"
               >
                 Fate [F]
               </button>
@@ -470,30 +470,30 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           id="event-drawer"
           class="${
             drawerOpen ? "flex" : "hidden"
-          } absolute inset-y-0 right-0 z-20 w-72 flex-col border-l border-zinc-800 bg-zinc-950/95 backdrop-blur lg:static lg:w-80"
+          } absolute inset-y-0 right-0 z-20 w-72 flex-col border-l border-[#262420] bg-[#0b0b0e]/95 backdrop-blur lg:static lg:w-80"
         >
-          <div class="flex items-center justify-between border-b border-zinc-800 px-3.5 py-2.5">
-            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">Combat &amp; Fate Log</span>
+          <div class="flex items-center justify-between border-b border-[#262420] px-4 py-3">
+            <span class="font-serif text-xs font-bold uppercase tracking-[0.18em] text-[#c9963b]">Expedition chronicle</span>
             <button
               id="close-drawer-btn"
               type="button"
-              class="rounded px-2 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              class="font-mono text-[11px] uppercase text-[#8d8577] transition hover:text-[#ece3d1]"
             >
               Close
             </button>
           </div>
-          <div class="space-y-1 border-b border-zinc-800/80 px-3.5 py-2.5 text-[11px] text-zinc-400">
+          <div class="space-y-1.5 border-b border-[#262420] bg-[#09090c] px-4 py-3 text-[11px] text-[#9e9687]">
             <div class="flex justify-between">
               <span>EXP / Next Lv</span>
-              <span id="drawer-exp" class="font-mono text-zinc-200">${sim.slot.exp} / ${expForNextLevel(sim.slot.level)}</span>
+              <span id="drawer-exp" class="font-mono text-[#ece3d1]">${sim.slot.exp} / ${expForNextLevel(sim.slot.level)}</span>
             </div>
             <div class="flex justify-between">
               <span>ATK / AR / CRIT</span>
-              <span id="drawer-combat-stats" class="font-mono text-zinc-200">${sim.slot.stats.attack} / ${sim.slot.stats.armor} / ${sim.slot.stats.critSetup}</span>
+              <span id="drawer-combat-stats" class="font-mono text-[#ece3d1]">${sim.slot.stats.attack} / ${sim.slot.stats.armor} / ${sim.slot.stats.critSetup}</span>
             </div>
             <div class="flex justify-between">
               <span>Companions</span>
-              <span id="drawer-companions" class="font-mono text-emerald-300">${sim.slot.companions.length} / 2</span>
+              <span id="drawer-companions" class="font-mono text-[#6ee7b7]">${sim.slot.companions.length} / 2</span>
             </div>
           </div>
           <ul id="event-log-list" class="flex-1 space-y-2 overflow-y-auto p-3 text-xs"></ul>
@@ -545,17 +545,17 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       .map((entry) => {
         const tone =
           entry.kind === "dice"
-            ? "border-violet-400/60 bg-violet-950/45 text-violet-100"
+            ? "border-l-2 border-[#c9963b] bg-[#141009] text-[#f0cf88]"
             : entry.kind === "combat"
-              ? "border-orange-500/40 bg-orange-950/30 text-orange-200"
+              ? "border-l-2 border-[#b45309] bg-[#140e0a] text-[#e6c4a8]"
               : entry.kind === "hazard"
-                ? "border-rose-500/40 bg-rose-950/30 text-rose-200"
+                ? "border-l-2 border-[#9f2c2c] bg-[#180c0d] text-[#f0b9b9]"
                 : entry.kind === "discovery"
-                  ? "border-amber-500/40 bg-amber-950/30 text-amber-200"
+                  ? "border-l-2 border-[#d4b06a] bg-[#12100b] text-[#ece3d1]"
                   : entry.kind === "save"
-                    ? "border-emerald-500/40 bg-emerald-950/30 text-emerald-200"
-                    : "border-zinc-800 bg-zinc-900/70 text-zinc-300";
-        return `<li class="rounded-lg border px-2.5 py-2 leading-relaxed ${tone}">${escapeHtml(entry.text)}</li>`;
+                    ? "border-l-2 border-[#3d8b6e] bg-[#0b1510] text-[#b4e3cf]"
+                    : "border-l-2 border-[#332e26] bg-[#0e0e12] text-[#a8a090]";
+        return `<li class="px-2.5 py-2 leading-relaxed ${tone}">${escapeHtml(entry.text)}</li>`;
       })
       .join("");
   };

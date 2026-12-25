@@ -1,7 +1,8 @@
-import { getAsset, getAssetsByCategory, renderPlaceholderSvg } from "../assets/manifest.ts";
+import { getAsset, renderPlaceholderSvg } from "../assets/manifest.ts";
 import type { AccountRecord, CampaignSlotRecord, RunHistoryRecord } from "../auth/types.ts";
 import { getBiomeName, getClassName, MAX_ACTIVE_CAMPAIGNS } from "../campaign/roster.ts";
 import { escapeHtml } from "../utils/sanitize.ts";
+import { BIOME_SCENES, getBiomeScene } from "./scenes.ts";
 
 export interface RunSummaryProps {
   account: AccountRecord;
@@ -18,110 +19,138 @@ export function mountRunSummary(container: HTMLElement, props: RunSummaryProps):
   const raceAsset = getAsset(finalSlot.raceId);
   const classAsset = getAsset(finalSlot.classId);
   const crownAsset = getAsset("ui_crown_milestone");
-  const allBosses = getAssetsByCategory("boss");
+  const finalScene = getBiomeScene(finalSlot.biome);
 
   container.innerHTML = `
-    <div class="flex min-h-screen items-center justify-center bg-[radial-gradient(ellipse_at_top,_rgba(217,164,65,0.14),_transparent_55%)] bg-zinc-950 px-4 py-8 text-zinc-100">
-      <main class="w-full max-w-2xl space-y-6 rounded-2xl border ${
-        isVictory ? "border-amber-500/50" : "border-rose-500/45"
-      } bg-zinc-900/90 p-6 shadow-2xl shadow-black/70 sm:p-8">
-        <header class="flex flex-col gap-3 border-b border-zinc-800 pb-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p class="text-xs font-bold uppercase tracking-[0.22em] ${
-              isVictory ? "text-amber-400" : "text-rose-400"
-            }">
-              ${isVictory ? "Expedition Concluded · Victory" : "Death's Door · Fallen"}
-            </p>
-            <h1 class="mt-1 font-serif text-3xl font-bold text-zinc-50">
-              ${escapeHtml(finalSlot.campaignName)}
-            </h1>
-            <p class="mt-1 text-xs text-zinc-400">${escapeHtml(reason)}</p>
-          </div>
-          <div class="flex items-center gap-2">
-            ${raceAsset ? renderPlaceholderSvg(raceAsset, 44) : ""}
-            ${classAsset ? renderPlaceholderSvg(classAsset, 36) : ""}
-          </div>
-        </header>
+    <div class="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#08080a] px-4 py-10 text-[#e5dcc8]">
+      <img
+        src="${finalScene.imageSrc}"
+        alt=""
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25 brightness-[0.35] saturate-50"
+      />
+      <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08080a] via-[#08080a]/75 to-[#08080a]/85"></div>
 
-        ${
-          newlyUnlockedCustomClass
-            ? `
-          <div class="flex items-center gap-3 rounded-xl border border-amber-400/60 bg-amber-950/40 p-4 text-xs text-amber-100">
-            ${crownAsset ? renderPlaceholderSvg(crownAsset, 34) : ""}
+      <main class="relative z-10 w-full max-w-2xl border ${
+        isVictory ? "border-[#4a3e28]" : "border-[#4a2222]"
+      } bg-[#0d0d10]/95 shadow-2xl shadow-black/85">
+        <div class="h-0.5 w-full bg-gradient-to-r from-transparent ${
+          isVictory ? "via-[#c9963b]" : "via-[#9f2c2c]"
+        } to-transparent"></div>
+
+        <div class="space-y-7 p-6 sm:p-8">
+          <header class="flex flex-col gap-4 border-b border-[#262420] pb-6 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div class="font-bold uppercase tracking-wider text-amber-300">Milestone Reached!</div>
-              <p class="mt-0.5 text-amber-200/90">
-                The <strong>Custom Class Builder</strong> is now permanently unlocked for <strong>${escapeHtml(account.username)}</strong>.
+              <p class="font-mono text-[11px] font-bold uppercase tracking-[0.24em] ${
+                isVictory ? "text-[#c9963b]" : "text-[#d98a8a]"
+              }">
+                ${isVictory ? "Expedition concluded · Victory" : "Death's door · Fallen"}
               </p>
+              <h1 class="mt-1.5 font-serif text-3xl font-bold text-[#f3ecdd]">
+                ${escapeHtml(finalSlot.campaignName)}
+              </h1>
+              <p class="mt-1.5 text-xs text-[#9e9687]">${escapeHtml(reason)}</p>
             </div>
-          </div>`
-            : ""
-        }
+            <div class="flex shrink-0 items-center gap-2">
+              <div class="border border-[#3a342a] bg-[#08080a] p-1.5">
+                ${raceAsset ? renderPlaceholderSvg(raceAsset, 40) : ""}
+              </div>
+              <div class="border border-[#2d2a24] bg-[#08080a] p-1.5">
+                ${classAsset ? renderPlaceholderSvg(classAsset, 32) : ""}
+              </div>
+            </div>
+          </header>
 
-        <section class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div class="rounded-xl border border-zinc-800 bg-zinc-950/75 p-3">
-            <div class="text-[11px] text-zinc-500">Build</div>
-            <div class="mt-0.5 text-xs font-bold text-zinc-100">${escapeHtml(getClassName(finalSlot.classId, finalSlot.customClass))}</div>
-            <div class="text-[11px] text-amber-300">Level ${finalSlot.level}</div>
-          </div>
-          <div class="rounded-xl border border-zinc-800 bg-zinc-950/75 p-3">
-            <div class="text-[11px] text-zinc-500">Difficulty &amp; Seed</div>
-            <div class="mt-0.5 text-xs font-bold uppercase text-zinc-100">${escapeHtml(finalSlot.difficulty)}</div>
-            <div class="font-mono text-[11px] text-zinc-400">#${finalSlot.seed}</div>
-          </div>
-          <div class="rounded-xl border border-zinc-800 bg-zinc-950/75 p-3">
-            <div class="text-[11px] text-zinc-500">Final Biome</div>
-            <div class="mt-0.5 text-xs font-bold text-zinc-100">${escapeHtml(getBiomeName(finalSlot.biome))}</div>
-            <div class="text-[11px] text-zinc-400">${finalSlot.exploredTiles?.length ?? 0} tiles charted</div>
-          </div>
-          <div class="rounded-xl border border-zinc-800 bg-zinc-950/75 p-3">
-            <div class="text-[11px] text-zinc-500">Companions</div>
-            <div class="mt-0.5 text-lg font-bold text-emerald-300">${finalSlot.companions.length}</div>
-            <div class="text-[11px] text-zinc-400">Active slots: ${account.activeCampaigns.length}/${MAX_ACTIVE_CAMPAIGNS}</div>
-          </div>
-        </section>
+          ${
+            newlyUnlockedCustomClass
+              ? `
+            <div class="flex items-center gap-3.5 border-l-2 border-[#c9963b] bg-[#16120a] p-4 text-xs text-[#f0cf88]">
+              ${crownAsset ? renderPlaceholderSvg(crownAsset, 32) : ""}
+              <div>
+                <div class="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#c9963b]">Milestone unlocked</div>
+                <p class="mt-0.5 text-[#ece3d1]">
+                  The <strong>Custom Class Builder</strong> is now permanently unlocked for <strong>${escapeHtml(account.username)}</strong>.
+                </p>
+              </div>
+            </div>`
+              : ""
+          }
 
-        <section class="space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-              Calamities Vanquished (${archivedRun.bossesDefeated.length} / 4)
-            </h2>
-            <span class="text-[11px] text-emerald-300">Archived to Run History &middot; Campaign Slot Freed</span>
-          </div>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            ${allBosses
-              .map((boss) => {
-                const slain = archivedRun.bossesDefeated.includes(boss.id);
+          <section class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div class="border border-[#24221e] bg-[#09090c] p-3.5">
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Calling</div>
+              <div class="mt-1 font-serif text-xs font-bold text-[#ece3d1]">${escapeHtml(getClassName(finalSlot.classId, finalSlot.customClass))}</div>
+              <div class="mt-0.5 font-mono text-[11px] text-[#c9963b]">Level ${finalSlot.level}</div>
+            </div>
+            <div class="border border-[#24221e] bg-[#09090c] p-3.5">
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Difficulty</div>
+              <div class="mt-1 font-mono text-xs font-bold uppercase text-[#ece3d1]">${escapeHtml(finalSlot.difficulty)}</div>
+              <div class="mt-0.5 font-mono text-[11px] text-[#726b5e]">Seed #${finalSlot.seed}</div>
+            </div>
+            <div class="border border-[#24221e] bg-[#09090c] p-3.5">
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Final realm</div>
+              <div class="mt-1 font-serif text-xs font-bold text-[#ece3d1]">${escapeHtml(getBiomeName(finalSlot.biome))}</div>
+              <div class="mt-0.5 font-mono text-[11px] text-[#726b5e]">${finalSlot.exploredTiles?.length ?? 0} tiles charted</div>
+            </div>
+            <div class="border border-[#24221e] bg-[#09090c] p-3.5">
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Companions</div>
+              <div class="mt-1 font-mono text-lg font-bold text-[#6ee7b7]">${finalSlot.companions.length}</div>
+              <div class="font-mono text-[10px] text-[#726b5e]">Slots ${account.activeCampaigns.length}/${MAX_ACTIVE_CAMPAIGNS}</div>
+            </div>
+          </section>
+
+          <section class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#c9963b]">
+                Calamities vanquished (${archivedRun.bossesDefeated.length} / 4)
+              </h2>
+              <span class="font-mono text-[10px] uppercase tracking-wider text-[#6ee7b7]">
+                Sealed to run history · Slot freed
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              ${BIOME_SCENES.map((scene) => {
+                const bossAsset = getAsset(scene.bossId);
+                const slain = archivedRun.bossesDefeated.includes(scene.bossId);
                 return `
-                  <div class="flex items-center justify-between rounded-lg border ${
-                    slain
-                      ? "border-emerald-500/40 bg-emerald-950/25"
-                      : "border-zinc-800 bg-zinc-950/60 opacity-65"
-                  } px-3 py-2">
-                    <div class="flex items-center gap-2.5">
-                      ${renderPlaceholderSvg(boss, 30)}
-                      <span class="text-xs font-semibold text-zinc-100">${escapeHtml(boss.label)}</span>
+                  <div class="relative overflow-hidden border ${
+                    slain ? "border-[#3d8b6e]/60" : "border-[#24221e] opacity-60"
+                  } bg-[#09090c]">
+                    <img
+                      src="${scene.thumbSrc}"
+                      alt=""
+                      aria-hidden="true"
+                      class="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20 saturate-50"
+                    />
+                    <div class="relative flex items-center justify-between gap-2.5 px-3 py-2.5">
+                      <div class="flex items-center gap-2.5">
+                        <div class="border border-[#332e26] bg-[#08080a] p-0.5">
+                          ${bossAsset ? renderPlaceholderSvg(bossAsset, 28) : ""}
+                        </div>
+                        <span class="font-serif text-xs font-bold text-[#ece3d1]">${escapeHtml(scene.bossName)}</span>
+                      </div>
+                      <span class="font-mono text-[10px] font-bold uppercase tracking-wider ${
+                        slain ? "text-[#6ee7b7]" : "text-[#726b5e]"
+                      }">
+                        ${slain ? "Slain" : "Stood"}
+                      </span>
                     </div>
-                    <span class="text-[10px] font-bold uppercase ${
-                      slain ? "text-emerald-300" : "text-zinc-500"
-                    }">
-                      ${slain ? "Slain" : "Stood"}
-                    </span>
                   </div>`;
-              })
-              .join("")}
-          </div>
-        </section>
+              }).join("")}
+            </div>
+          </section>
 
-        <footer class="pt-2">
-          <button
-            id="summary-return-hub-btn"
-            type="button"
-            class="w-full rounded-xl bg-amber-500 px-5 py-3 text-sm font-bold text-zinc-950 transition hover:bg-amber-400"
-          >
-            Return to Campaign Hub (${account.activeCampaigns.length}/${MAX_ACTIVE_CAMPAIGNS} Slots Active)
-          </button>
-        </footer>
+          <footer class="pt-1">
+            <button
+              id="summary-return-hub-btn"
+              type="button"
+              class="w-full border border-[#d9a441] bg-[#c9963b] px-5 py-3 text-xs font-bold uppercase tracking-[0.2em] text-[#08080a] transition hover:-translate-y-0.5 hover:bg-[#d8a74c] active:translate-y-0"
+            >
+              Return to campaign archive (${account.activeCampaigns.length}/${MAX_ACTIVE_CAMPAIGNS} active)
+            </button>
+          </footer>
+        </div>
       </main>
     </div>
   `;

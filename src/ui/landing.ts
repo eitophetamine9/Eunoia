@@ -7,6 +7,7 @@ import { escapeHtml } from "../utils/sanitize.ts";
 import type { WorldGenerator } from "../wasm/bridge.ts";
 import { CHUNK_SIZE } from "../world/engine.ts";
 import { PLAYABLE_RACES } from "./races.ts";
+import { BIOME_SCENES } from "./scenes.ts";
 
 export interface LandingPageProps {
   wasmStatus: string;
@@ -19,69 +20,6 @@ export interface LandingPageProps {
 }
 
 type AuthTab = "signin" | "register";
-
-interface SovereignScene {
-  biomeId: string;
-  biomeName: string;
-  bossId: string;
-  bossName: string;
-  raceLabel: string;
-  doctrine: string;
-  imageSrc: string;
-  imageSrcSet: string;
-  alt: string;
-}
-
-const SOVEREIGN_SCENES: SovereignScene[] = [
-  {
-    biomeId: "biome_ashen_citadel",
-    biomeName: "Ashen Citadel",
-    bossId: "boss_theodore",
-    bossName: "Theodore the Dark Mage",
-    raceLabel: "Human Sovereign",
-    doctrine: "Void AoE zones, Ash Cultist summons, and stamina-draining curses.",
-    imageSrc: "/assets/scenes/photo-f186551998-1280.jpg",
-    imageSrcSet:
-      "/assets/scenes/photo-f186551998-500.jpg 500w, /assets/scenes/photo-f186551998-960.jpg 960w, /assets/scenes/photo-f186551998-1280.jpg 1280w",
-    alt: "Carved gothic stone vault ribs inside a dark citadel hall"
-  },
-  {
-    biomeId: "biome_whispering_glade",
-    biomeName: "Whispering Glade",
-    bossId: "boss_reverie",
-    bossName: "Reverie the Illusive Dark Elf",
-    raceLabel: "Elf Sovereign",
-    doctrine: "Shadow-stepping ambushes, shatterable decoys, and flanking strikes.",
-    imageSrc: "/assets/scenes/photo-f61769724-1280.jpg",
-    imageSrcSet:
-      "/assets/scenes/photo-f61769724-500.jpg 500w, /assets/scenes/photo-f61769724-960.jpg 960w, /assets/scenes/photo-f61769724-1280.jpg 1280w",
-    alt: "Dense evergreen forest slope veiled in cold grey mountain mist"
-  },
-  {
-    biomeId: "biome_sunken_forge",
-    biomeName: "Sunken Forge",
-    bossId: "boss_heathestium",
-    bossName: "Heathestium the Corrupt Dwarven King",
-    raceLabel: "Dwarf Sovereign",
-    doctrine: "Seismic shockwaves, mid-fight armor break, and erupting molten fissures.",
-    imageSrc: "/assets/scenes/photo-f19496608.jpg",
-    imageSrcSet:
-      "/assets/scenes/photo-f19496608-500.jpg 500w, /assets/scenes/photo-f19496608-960.jpg 960w, /assets/scenes/photo-f19496608.jpg 1280w",
-    alt: "Glowing molten embers rising above a dark volcanic ridge at night"
-  },
-  {
-    biomeId: "biome_fetid_mire",
-    biomeName: "Fetid Mire",
-    bossId: "boss_glukezy",
-    bossName: "Glukezy the Ancient Goblin Shaman",
-    raceLabel: "Goblin Sovereign",
-    doctrine: "Destroyable buff totems, toxic hex pools, and frenzy healing chants.",
-    imageSrc: "/assets/scenes/photo-f120101408.jpg",
-    imageSrcSet:
-      "/assets/scenes/photo-f120101408-500.jpg 500w, /assets/scenes/photo-f120101408-960.jpg 960w, /assets/scenes/photo-f120101408.jpg 1280w",
-    alt: "Low mist rolling across flat marshland toward a shrouded treeline"
-  }
-];
 
 const PREVIEW_PALETTES: Record<
   string,
@@ -124,7 +62,7 @@ const PREVIEW_PALETTES: Record<
 export function mountLandingPage(container: HTMLElement, props: LandingPageProps): () => void {
   let activeTab: AuthTab = props.localAccountCount > 0 ? "signin" : "register";
   let selectedRaceId = PLAYABLE_RACES[0].assetId;
-  let previewBiomeId = SOVEREIGN_SCENES[0].biomeId;
+  let previewBiomeId = BIOME_SCENES[0].biomeId;
   let errorMessage = "";
   let usernameDraft = "";
   let rafId = 0;
@@ -710,7 +648,7 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
                   </h2>
                 </div>
                 <div class="flex flex-wrap gap-1.5 lg:flex-nowrap" role="group" aria-label="Preview biome selector">
-                  ${SOVEREIGN_SCENES.map(
+                  ${BIOME_SCENES.map(
                     (s) => `
                     <button
                       type="button"
@@ -779,7 +717,7 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
               </h2>
 
               <div class="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2">
-                ${SOVEREIGN_SCENES.map((scene) => {
+                ${BIOME_SCENES.map((scene) => {
                   const bossAsset = getAsset(scene.bossId);
                   return `
                     <article class="group relative aspect-[16/10] overflow-hidden border border-[#262420] bg-[#0d0d10]">
