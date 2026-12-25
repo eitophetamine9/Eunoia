@@ -262,13 +262,13 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   let prevHp = sim.slot.stats.hp;
   let prevLevel = sim.slot.level;
   let prevBossId: string | null = null;
-  let hudCache = {
+  const hudCache = {
     biome: "",
     coords: "",
     compass: "",
     hp: "",
     st: "",
-    prompt: ""
+    prompt: "__init__"
   };
   let cameraX = sim.playerX * TILE_PX;
   let cameraY = sim.playerY * TILE_PX;
