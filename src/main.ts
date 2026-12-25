@@ -1,7 +1,10 @@
 import "./styles/main.css";
+import { initialAppScreen, transitionAppScreen, type AppScreen } from "./app/stateMachine.ts";
+import { SfxPlayer } from "./audio/sfx.ts";
+import { ensureDevAccount, signInAsDevAccount } from "./auth/devAccount.ts";
 import { AuthService } from "./auth/service.ts";
 import { LocalStorageAccountStore } from "./auth/storage.ts";
-import type { AccountRecord, CampaignSlotRecord, RunHistoryRecord } from "./auth/types.ts";
+import type { CampaignSlotRecord } from "./auth/types.ts";
 import { CampaignManager } from "./campaign/manager.ts";
 import { isCustomClassUnlocked, localBuildCalculator } from "./campaign/roster.ts";
 import { mountCampaignHub } from "./ui/campaignHub.ts";
@@ -30,14 +33,6 @@ const fallbackHasher: CredentialHasher = {
   }
 };
 
-interface PendingSummary {
-  account: AccountRecord;
-  finalSlot: CampaignSlotRecord;
-  archivedRun: RunHistoryRecord;
-  reason: string;
-  newlyUnlockedCustomClass: boolean;
-}
-
 async function bootstrap(): Promise<void> {
   const root = document.getElementById("app");
   if (!root) {
@@ -45,6 +40,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const store = new LocalStorageAccountStore(window.localStorage);
+  const sfx = new SfxPlayer(window.localStorage);
   let wasmStatus = "WASM Offline";
   let wasmReady = false;
   let hasher: CredentialHasher = fallbackHasher;
@@ -52,8 +48,6 @@ async function bootstrap(): Promise<void> {
   let worldGenerator: WorldGenerator = localWorldGenerator;
   let combatOracle: CombatOracle = localCombatOracle;
   let activeCleanup: (() => void) | null = null;
-  let activeSlotId: string | null = null;
-  let pendingSummary: PendingSummary | null = null;
 
   try {
     const bridge = await loadWasmBridge();
@@ -70,6 +64,12 @@ async function bootstrap(): Promise<void> {
   const authService = new AuthService(store, hasher);
   const campaignManager = new CampaignManager(authService, calculator);
 
+  if (wasmReady) {
+    ensureDevAccount(authService, store, calculator);
+  }
+
+  let screen: AppScreen = initialAppScreen(authService.getCurrentAccount() !== null);
+
   const renderApp = (): void => {
     if (activeCleanup) {
       activeCleanup();
@@ -78,38 +78,45 @@ async function bootstrap(): Promise<void> {
 
     const activeAccount = authService.getCurrentAccount();
     if (!activeAccount) {
-      activeSlotId = null;
-      pendingSummary = null;
+      screen = { kind: "landing" };
       mountLandingPage(root, {
         wasmStatus,
         wasmReady,
         authService,
         localAccountCount: store.listUsernames().length,
         onAuthenticated: () => {
+          screen = transitionAppScreen(screen, { type: "AUTHENTICATED" });
           renderApp();
+        },
+        onUseDevAccount: () => {
+          const dev = signInAsDevAccount(authService, store, calculator);
+          if (dev) {
+            screen = transitionAppScreen(screen, { type: "AUTHENTICATED" });
+            renderApp();
+          }
         }
       });
       return;
     }
 
-    if (pendingSummary) {
-      const summary = pendingSummary;
+    if (screen.kind === "summary") {
       mountRunSummary(root, {
-        account: summary.account,
-        finalSlot: summary.finalSlot,
-        archivedRun: summary.archivedRun,
-        reason: summary.reason,
-        newlyUnlockedCustomClass: summary.newlyUnlockedCustomClass,
+        account: screen.summary.account,
+        finalSlot: screen.summary.finalSlot,
+        archivedRun: screen.summary.archivedRun,
+        reason: screen.summary.reason,
+        newlyUnlockedCustomClass: screen.summary.newlyUnlockedCustomClass,
         onReturnToHub: () => {
-          pendingSummary = null;
+          screen = transitionAppScreen(screen, { type: "RETURN_FROM_SUMMARY" });
           renderApp();
         }
       });
       return;
     }
 
-    if (activeSlotId) {
-      const slot = activeAccount.activeCampaigns.find((s) => s.slotId === activeSlotId);
+    if (screen.kind === "world") {
+      const targetSlotId = screen.slotId;
+      const slot = activeAccount.activeCampaigns.find((s) => s.slotId === targetSlotId);
       if (slot) {
         activeCleanup = mountWorldExplorer(root, {
           account: activeAccount,
@@ -117,6 +124,7 @@ async function bootstrap(): Promise<void> {
           manager: campaignManager,
           worldGenerator,
           combatOracle,
+          sfx,
           onAccountChanged: () => {},
           onRunFinished: (latestAccount, finalSlot, outcome, reason) => {
             const wasUnlocked = isCustomClassUnlocked(latestAccount.milestones);
@@ -127,27 +135,31 @@ async function bootstrap(): Promise<void> {
               finalSlot.slotId,
               outcome
             );
-            activeSlotId = null;
             if (archived.ok) {
               const nowUnlocked = isCustomClassUnlocked(archived.account.milestones);
-              pendingSummary = {
-                account: archived.account,
-                finalSlot,
-                archivedRun: archived.data,
-                reason,
-                newlyUnlockedCustomClass: !wasUnlocked && nowUnlocked
-              };
+              screen = transitionAppScreen(screen, {
+                type: "FINISH_RUN",
+                summary: {
+                  account: archived.account,
+                  finalSlot,
+                  archivedRun: archived.data,
+                  reason,
+                  newlyUnlockedCustomClass: !wasUnlocked && nowUnlocked
+                }
+              });
+            } else {
+              screen = transitionAppScreen(screen, { type: "EXIT_TO_HUB" });
             }
             renderApp();
           },
           onExitToHub: () => {
-            activeSlotId = null;
+            screen = transitionAppScreen(screen, { type: "EXIT_TO_HUB" });
             renderApp();
           }
         });
         return;
       }
-      activeSlotId = null;
+      screen = { kind: "hub" };
     }
 
     mountCampaignHub(root, {
@@ -157,13 +169,12 @@ async function bootstrap(): Promise<void> {
       calculator,
       onAccountChanged: () => {},
       onLaunchCampaign: (slot: CampaignSlotRecord) => {
-        activeSlotId = slot.slotId;
+        screen = transitionAppScreen(screen, { type: "LAUNCH_CAMPAIGN", slotId: slot.slotId });
         renderApp();
       },
       onSignOut: () => {
-        activeSlotId = null;
-        pendingSummary = null;
         authService.signOut();
+        screen = transitionAppScreen(screen, { type: "SIGN_OUT" });
         renderApp();
       }
     });
