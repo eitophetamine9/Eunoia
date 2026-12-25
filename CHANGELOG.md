@@ -4,6 +4,12 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — Full App Dark-Fantasy Indie RPG Overhaul (#17, PR #18)
+- Centralized free-to-use biome stand-in scene registry (`src/ui/scenes.ts`) shared across Landing, Campaign Select Hub, Campaign Forge, Milestones, and Run Summary so future final artwork swaps in one place.
+- Overhauled **Campaign Select Hub**, **Run History**, and **Milestones & Settings** (`src/ui/campaignHub.ts`) into an iron-and-parchment Campaign Archive featuring a gothic vault header banner, 5-pip active slot indicator, underlined ledger tabs, biome scene thumbnails on active campaign ledgers, sharp crimson/brass HP/ST bars, and Hall of Calamities tracker.
+- Overhauled **Campaign Forge & Custom Class Builder** (`src/ui/campaignCreator.ts`) with visual `assets/scenes/` biome pickers, sharp iron Lineage/Calling plaques, engraved 10-point attribute allocator, and a sticky 8-stat parchment-and-brass deterministic preview sheet.
+- Overhauled **Open-World Explorer HUD** (`src/ui/worldExplorer.ts`) and **Run Summary** (`src/ui/runSummary.ts`) with obsidian/brass HUD meters, a dramatic Sovereign Boss Health Bar, Fate Decree dice banner, iron combat action bar, Expedition Chronicle drawer, and a full-bleed final-biome Victory / Death's Door Run Summary screen.
+
 ### Changed — Dark-Fantasy Indie RPG Landing Page Redesign (#15, PR #16)
 - Replaced generic SaaS card layout in `src/ui/landing.ts` with a dark-fantasy indie RPG design inspired by *Hollow Knight*, *Darkest Dungeon*, and *Stoneshard*: full-bleed atmospheric hero (`100svh`) with drifting ash canvas, live Rust WASM procedural biome preview canvas, 4-Calamity editorial stand-in photo mosaic, interactive 8-stat Lineage Ledger, and dedicated iron-and-brass **Archive Gate** auth ledger.
 - Added 4 visually vetted free-to-use Wikimedia Commons stand-in scenes in `assets/scenes/` (`credits.json`) and updated `vite.config.ts` with `.jpg`/`.jpeg` MIME serving and `.taste-skill` watcher exclusion.
