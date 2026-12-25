@@ -7,6 +7,7 @@ import {
 import type { AccountRecord, CampaignSlotRecord } from "../auth/types.ts";
 import type { CampaignManager } from "../campaign/manager.ts";
 import { getBiomeName, getClassName, SKILL_POOL } from "../campaign/roster.ts";
+import { escapeHtml } from "../utils/sanitize.ts";
 import type { CombatOracle, DiceRollOutcome, WorldGenerator } from "../wasm/bridge.ts";
 import { expForNextLevel } from "../world/combatOracle.ts";
 import {
@@ -80,15 +81,6 @@ const BIOME_PALETTES: Record<string, BiomePalette> = {
     mini: "#65a30d"
   }
 };
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 function drawManifestToken(
   ctx: CanvasRenderingContext2D,

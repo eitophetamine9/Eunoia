@@ -1,6 +1,7 @@
 import { getAsset, getAssetsByCategory, renderPlaceholderSvg } from "../assets/manifest.ts";
 import type { AccountRecord, CampaignSlotRecord, RunHistoryRecord } from "../auth/types.ts";
 import { getBiomeName, getClassName, MAX_ACTIVE_CAMPAIGNS } from "../campaign/roster.ts";
+import { escapeHtml } from "../utils/sanitize.ts";
 
 export interface RunSummaryProps {
   account: AccountRecord;
@@ -9,15 +10,6 @@ export interface RunSummaryProps {
   reason: string;
   newlyUnlockedCustomClass: boolean;
   onReturnToHub: () => void;
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 export function mountRunSummary(container: HTMLElement, props: RunSummaryProps): void {

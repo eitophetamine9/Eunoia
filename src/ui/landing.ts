@@ -1,6 +1,7 @@
 import { getAsset, getAssetsByCategory, renderPlaceholderSvg } from "../assets/manifest.ts";
 import type { AuthService } from "../auth/service.ts";
 import type { AccountRecord } from "../auth/types.ts";
+import { escapeHtml } from "../utils/sanitize.ts";
 import { PLAYABLE_RACES } from "./races.ts";
 
 export interface LandingPageProps {
@@ -12,15 +13,6 @@ export interface LandingPageProps {
 }
 
 type AuthTab = "signin" | "register";
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 export function mountLandingPage(container: HTMLElement, props: LandingPageProps): void {
   let activeTab: AuthTab = props.localAccountCount > 0 ? "signin" : "register";

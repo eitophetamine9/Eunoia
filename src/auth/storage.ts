@@ -1,3 +1,4 @@
+import { isNonEmptyString, safeParseJsonRecord } from "../utils/sanitize.ts";
 import type { AccountRecord, AccountStore, StorageLike } from "./types.ts";
 
 const ACCOUNTS_KEY = "eunioa:accounts:v1";
@@ -5,6 +6,23 @@ const SESSION_KEY = "eunioa:session:v1";
 
 export function normalizeUsername(username: string): string {
   return username.trim().toLowerCase();
+}
+
+function isValidAccountShape(value: unknown): value is AccountRecord {
+  if (value === null || typeof value !== "object") {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    isNonEmptyString(candidate.username) &&
+    isNonEmptyString(candidate.passwordSalt) &&
+    isNonEmptyString(candidate.passwordHash) &&
+    typeof candidate.createdAtMs === "number" &&
+    candidate.milestones !== null &&
+    typeof candidate.milestones === "object" &&
+    Array.isArray(candidate.activeCampaigns) &&
+    Array.isArray(candidate.runHistory)
+  );
 }
 
 function sanitizeAccountRecord(record: AccountRecord): AccountRecord {
@@ -17,9 +35,11 @@ function sanitizeAccountRecord(record: AccountRecord): AccountRecord {
     milestones: {
       customClassUnlocked: Boolean(record.milestones.customClassUnlocked),
       devUnlockCustomClass: Boolean(record.milestones.devUnlockCustomClass),
-      bossesDefeated: [...record.milestones.bossesDefeated],
-      totalRunsCompleted: record.milestones.totalRunsCompleted,
-      totalRunsAttempted: record.milestones.totalRunsAttempted
+      bossesDefeated: Array.isArray(record.milestones.bossesDefeated)
+        ? [...record.milestones.bossesDefeated]
+        : [],
+      totalRunsCompleted: Number(record.milestones.totalRunsCompleted) || 0,
+      totalRunsAttempted: Number(record.milestones.totalRunsAttempted) || 0
     },
     activeCampaigns: [...record.activeCampaigns],
     runHistory: [...record.runHistory]
@@ -36,17 +56,16 @@ export class LocalStorageAccountStore implements AccountStore {
   private readMap(): Record<string, AccountRecord> {
     const raw = this.storage.getItem(ACCOUNTS_KEY);
     if (!raw) {
-      return {};
+      return Object.create(null) as Record<string, AccountRecord>;
     }
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        return parsed as Record<string, AccountRecord>;
+    const parsed = safeParseJsonRecord(raw);
+    const out: Record<string, AccountRecord> = Object.create(null) as Record<string, AccountRecord>;
+    for (const [key, value] of Object.entries(parsed)) {
+      if (isValidAccountShape(value)) {
+        out[key] = sanitizeAccountRecord(value);
       }
-      return {};
-    } catch {
-      return {};
     }
+    return out;
   }
 
   private writeMap(map: Record<string, AccountRecord>): void {
