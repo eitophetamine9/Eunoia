@@ -79,10 +79,11 @@ async function bootstrap(): Promise<void> {
     const activeAccount = authService.getCurrentAccount();
     if (!activeAccount) {
       screen = { kind: "landing" };
-      mountLandingPage(root, {
+      activeCleanup = mountLandingPage(root, {
         wasmStatus,
         wasmReady,
         authService,
+        worldGenerator,
         localAccountCount: store.listUsernames().length,
         onAuthenticated: () => {
           screen = transitionAppScreen(screen, { type: "AUTHENTICATED" });
