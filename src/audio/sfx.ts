@@ -11,7 +11,19 @@ export type SfxKind =
   | "heal"
   | "levelUp"
   | "bossRoar"
-  | "victory";
+  | "victory"
+  | "uiSelect";
+
+export type VoiceTone =
+  | "narrator"
+  | "knight"
+  | "beast"
+  | "smith"
+  | "wisp"
+  | "shrine"
+  | "altar"
+  | "boss"
+  | "ember";
 
 export class SfxPlayer {
   private ctx: AudioContext | null = null;
@@ -122,6 +134,47 @@ export class SfxPlayer {
         this.tone(ctx, "triangle", 523, 523, 0.14, 0.08, 0);
         this.tone(ctx, "triangle", 659, 659, 0.14, 0.08, 0.12);
         this.tone(ctx, "triangle", 784, 1046, 0.35, 0.09, 0.24);
+        break;
+      case "uiSelect":
+        this.tone(ctx, "triangle", 520, 620, 0.055, 0.045);
+        break;
+    }
+  }
+
+  playVoiceBlip(voice: VoiceTone, stepIndex = 0): void {
+    const ctx = this.ensureContext();
+    if (!ctx) {
+      return;
+    }
+    const jitter = ((stepIndex * 37) % 11) - 5;
+    switch (voice) {
+      case "knight":
+        this.tone(ctx, "triangle", 195 + jitter * 2, 175 + jitter, 0.045, 0.04);
+        break;
+      case "beast":
+        this.tone(ctx, "sawtooth", 270 + jitter * 4, 210 + jitter * 2, 0.04, 0.028);
+        break;
+      case "smith":
+        this.tone(ctx, "square", 165 + jitter * 2, 155 + jitter, 0.04, 0.025);
+        break;
+      case "wisp":
+        this.tone(ctx, "sine", 620 + jitter * 14, 740 + jitter * 12, 0.045, 0.032);
+        break;
+      case "shrine":
+        this.tone(ctx, "sine", 510 + jitter * 6, 560 + jitter * 6, 0.055, 0.03);
+        break;
+      case "altar":
+        this.tone(ctx, "sawtooth", 130 + jitter * 3, 108 + jitter * 2, 0.055, 0.032);
+        break;
+      case "boss":
+        this.tone(ctx, "sawtooth", 102 + jitter * 2, 84 + jitter, 0.06, 0.045);
+        break;
+      case "ember":
+        this.tone(ctx, "triangle", 340 + jitter * 5, 310 + jitter * 4, 0.04, 0.028);
+        break;
+      case "narrator":
+      default:
+        this.tone(ctx, "triangle", 310 + jitter * 3, 295 + jitter * 2, 0.035, 0.028);
         break;
     }
   }
