@@ -13,35 +13,35 @@ export const PLAYABLE_RACES: RaceProfile[] = [
     name: "Human",
     epithet: "Balanced & Adaptable",
     summary:
-      "Steady wanderers who balance stamina, defense, and adaptability across every realm.",
-    traits: ["Well-Rounded Stats", "Steady Stamina", "Adaptable Style"],
+      "Disciplined wanderers who balance stamina, armor, and tactical flexibility across any biome.",
+    traits: ["Balanced Stats", "Steady Stamina", "Versatile Builds"],
     accentClass: "border-slate-600/70 hover:border-slate-400/80"
   },
   {
     assetId: "race_elf",
     name: "Elf",
-    epithet: "Grace & Keen Sight",
+    epithet: "Agility & Perception",
     summary:
-      "Sharp-eyed scouts who spot foes from afar, weave past heavy blows, and strike with swift precision.",
-    traits: ["Swift Footwork", "Far Sight", "Nimble Evasion"],
+      "Keen-eyed scouts who read enemy aggro rings early, weave past telegraphed blows, and strike from range.",
+    traits: ["High Agility", "Wide Vision", "Evasive Footwork"],
     accentClass: "border-emerald-700/70 hover:border-emerald-400/80"
   },
   {
     assetId: "race_dwarf",
     name: "Dwarf",
-    epithet: "Endurance & Trap Ward",
+    epithet: "Vitality & Hazard Resistance",
     summary:
-      "Steadfast delvers forged to weather molten cracks, cursed mist, and earth-shaking blows.",
-    traits: ["High Health", "Heavy Defense", "Strong Trap Ward"],
+      "Iron-willed delvers forged to endure molten fissures, hex pools, and crushing boss shockwaves.",
+    traits: ["High Vitality", "Reinforced Armor", "Hazard Resistance"],
     accentClass: "border-amber-700/70 hover:border-amber-400/80"
   },
   {
     assetId: "race_goblin",
     name: "Goblin",
-    epithet: "Speed & Precision",
+    epithet: "Speed & Crit Setup",
     summary:
-      "Quick-witted opportunists who outsmart ruin traps, slip behind exposed foes for devastating strikes, and claim hidden relics.",
-    traits: ["Rapid Repositioning", "Devastating Criticals", "Trap & Treasure Craft"],
+      "Cunning opportunists who disarm ruin traps, flank exposed foes for True Crits, and uncover hidden relics.",
+    traits: ["Swift Reposition", "True Crit Affinity", "Trap & Loot Craft"],
     accentClass: "border-lime-700/70 hover:border-lime-400/80"
   }
 ];
