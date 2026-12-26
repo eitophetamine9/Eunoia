@@ -4,6 +4,11 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — Roadmap Phase R3: Mobile-First Ergonomics & Installable Offline PWA (#33, PR #34)
+- Added installable offline PWA support (`public/manifest.webmanifest`, `public/icon.svg`, `public/sw.js`) registered in production builds with strict CSP (`worker-src 'self'; manifest-src 'self'`).
+- Updated `index.html` with `viewport-fit=cover` (removing `user-scalable=no` for accessibility) and added safe-area inset helpers (`src/styles/main.css`) with `100dvh` world viewport sizing.
+- Upgraded `src/ui/worldExplorer.ts` with a floating dynamic left-thumb joystick, `>= 44px` (`min-h-11`) touch targets, right-edge swipe-to-open Chronicle drawer, and reduced-motion-safe haptic feedback (`navigator.vibrate`).
+
 ### Added — Roadmap Phase R2: Smooth Screen Transitions & Dynamic UI (#31, PR #32)
 - Added View Transitions API screen switcher (`src/ui/transitions.ts`) with an obsidian ink-dissolve fallback (`src/styles/main.css`) across Landing, Campaign Archive, Open-World Explorer, and Run Summary (`prefers-reduced-motion` aware).
 - Added dark-fantasy Biome Entry Banners (*"WHISPERING GLADE — Domain of Reverie"*), delayed ghost-damage drain bars on both Player HP and Boss HP, animated dice tumble entrance on Fate triggers, and a pulsing low-HP crimson edge vignette in `src/ui/worldExplorer.ts`.
