@@ -4,6 +4,10 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — Roadmap Phase R1: Visual & Interactive In-Game Tutorial (#29, PR #30)
+- Added custom tactical SVG visual diagrams (Shadowcast LOS, Aggro/Telegraph/Flank, Landmark Legend) and an interactive `d20`/`d12`/`d8`/`d6` Test Roll sandbox inside `src/ui/tutorial.ts`.
+- Built a 5-step in-game **Guided Tutorial Quest** (`src/world/tutorialQuest.ts`, tested in `src/world/tutorialQuest.test.ts`) with live objective HUD strip, pulsing diegetic canvas target beacons, one-click skip, `+35 EXP` completion bonus, and a Replay button in Milestones & Settings (`src/ui/campaignHub.ts`).
+
 ### Added — Roadmap Phase R4: Rust WebAssembly Engine Upgrades (#27, PR #28)
 - Implemented 8-octant recursive shadowcasting Line-of-Sight in Rust (`crates/eunioa-core/src/visibility.rs`) so stone walls genuinely block vision behind them; cached per tile in `WorldSimulation`.
 - Implemented bounded deterministic A* pathfinding in Rust (`crates/eunioa-core/src/pathfinding.rs`) wired into throttled enemy steering so foes navigate cleanly around walls and corridors.
