@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" fill="#08080a" />
+  <rect x="8" y="8" width="112" height="112" fill="none" stroke="#c9963b" stroke-width="4" />
+  <polygon points="64,20 104,64 64,108 24,64" fill="#14110b" stroke="#ece3d1" stroke-width="3" />
+  <text x="64" y="74" fill="#c9963b" font-family="Georgia, serif" font-size="38" font-weight="700" text-anchor="middle">E</text>
+</svg>

@@ -194,6 +194,10 @@ async function bootstrap(): Promise<void> {
   };
 
   renderApp();
+
+  if (import.meta.env.PROD && "serviceWorker" in navigator) {
+    void navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
 }
 
 void bootstrap();
