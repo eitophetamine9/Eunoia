@@ -25,3 +25,7 @@ The browser loads `public/wasm/eunioa_wasm.wasm` via `src/wasm/bridge.ts` (`load
 - `generateEnemy`: `{ op, seed, biomeId, difficulty, playerLevel, spawnIndex }` -> scaled biome enemy template.
 - `rollDiceTrigger`: `{ op, request: { trigger, seed, modifier, dc } }` -> `DiceRollOutcome` (`d20`, `d12`, `d8`, `d6`).
 - `getBossEncounter`: `{ op, biomeId, difficulty, playerLevel }` -> sovereign boss encounter spec (`Theodore`, `Reverie`, `Heathestium`, `Glukezy`).
+- `computeVisibility`: `{ op, seed, startingBiome, originX, originY, radius }` -> 8-octant recursive shadowcasting visible tile coordinates `[x, y][]` where walls block tiles behind them.
+- `findPath`: `{ op, seed, startingBiome, startX, startY, goalX, goalY, maxSteps }` -> bounded deterministic A* pathfinding waypoints `[x, y][]` routing cleanly around walls.
+- `compressTiles`: `{ op, tiles }` -> compact RLE + IEEE CRC32 checksummed string (`e1:<crc32hex>:<runs>`) for `exploredTiles` persistence.
+- `decompressTiles`: `{ op, payload }` -> verified `"x,y"[]` list or error (`checksum_mismatch` on tampering/corruption).

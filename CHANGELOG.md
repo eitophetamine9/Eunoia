@@ -4,6 +4,12 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — Roadmap Phase R4: Rust WebAssembly Engine Upgrades (#27, PR #28)
+- Implemented 8-octant recursive shadowcasting Line-of-Sight in Rust (`crates/eunioa-core/src/visibility.rs`) so stone walls genuinely block vision behind them; cached per tile in `WorldSimulation`.
+- Implemented bounded deterministic A* pathfinding in Rust (`crates/eunioa-core/src/pathfinding.rs`) wired into throttled enemy steering so foes navigate cleanly around walls and corridors.
+- Implemented RLE + IEEE CRC32 integrity save-state codec in Rust (`crates/eunioa-core/src/codec.rs`) for compact, tamper-checked `exploredTiles` persistence.
+- Exposed `computeVisibility`, `findPath`, `compressTiles`, and `decompressTiles` via `crates/eunioa-wasm`, `src/wasm/bridge.ts`, and `docs/WASM_API.md` (24 Rust tests passing, zero clippy warnings).
+
 ### Changed — Tactical RPG Terms Restored & Main Screen Copy Simplified (#24, PR #25)
 - Restored standard tactical RPG terminology (`Aggro`, `AoE`, `Crit Setup`, `Hazard Resistance`, `True Crit`, `Telegraphs`, `Kiting`, `HP`/`ST`, `ATK / AR / CRIT`, `Seed #`, `Companions`) across roster, character creator, HUD, dialogue, and tutorial.
 - Simplified convoluted/archaic headings and CTAs on the main landing screen (`src/ui/landing.ts`) into direct, clear wording (`Start playing`, `Open exploration, tactical combat`, `The four bosses`, `Playable races`, `Sign in or create an account`).
