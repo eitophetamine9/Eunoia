@@ -4,6 +4,11 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — Undertale-Style Interactive RPG Dialogue & World Inspection Box (#21, PR #22)
+- Added pure RPG dialogue & world interaction script engine (`src/world/dialogue.ts`, tested in `src/world/dialogue.test.ts`) covering wandering companions (NPCs), sworn companions traveling beside you, all 6 landmarks (Campfire, Shrine of Vitality, Shrine of Fate, Relic Chest, Cursed Altar, Boss Sanctum Gate), nearby hazards (with Twist of Fate disarm choice), ambient realm inspection, and Boss Awakening proclamations.
+- Built double-bordered Undertale-style **RPG Dialogue Box** (`src/ui/dialogueBox.ts`) integrated into `src/ui/worldExplorer.ts` with framed manifest portraits, `* ` narrative bullets, character-by-character typewriter reveal (`prefers-reduced-motion` aware), keyboard/pointer choice cursor (`◆`), and automatic world pause while reading.
+- Added 9 distinct synthesized per-speaker Web Audio voice blips (`playVoiceBlip` in `src/audio/sfx.ts`) obeying mute state.
+
 ### Added — Interactive How to Play Field Guide & Plain-Language Polish (#19, PR #20)
 - Added reusable 4-chapter **Traveler's Field Guide** (`src/ui/tutorial.ts`) explaining exploration, measured stamina combat, skill-driven rules vs. the five rare D&D dice moments, sworn allies, realm rulers, and campaign slots.
 - Embedded the Field Guide on the Landing Page (`#how-to-play`) and wired an accessible **How to Play / Guide** modal into the Campaign Archive and Open-World Explorer (`Guide [H]` / `?`, pausing simulation cleanly while open).
