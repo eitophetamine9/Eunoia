@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "lint:rust": "cargo clippy --workspace --all-targets -- -D warnings",
     "test:rust": "cargo test --workspace",
-    "test:web": "node --test src/utils/sanitize.test.ts src/app/stateMachine.test.ts src/auth/service.test.ts src/auth/devAccount.test.ts src/campaign/manager.test.ts src/world/engine.test.ts src/world/combat.test.ts src/world/bosses.test.ts src/world/fx.test.ts",
+    "test:web": "node --test src/utils/sanitize.test.ts src/app/stateMachine.test.ts src/auth/service.test.ts src/auth/devAccount.test.ts src/campaign/manager.test.ts src/world/engine.test.ts src/world/combat.test.ts src/world/bosses.test.ts src/world/fx.test.ts src/world/dialogue.test.ts",
     "test": "npm run lint:rust && npm run test:rust && npm run test:web"
   },
   "devDependencies": {
