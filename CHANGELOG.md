@@ -4,6 +4,10 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — Tactical RPG Terms Restored & Main Screen Copy Simplified (#24, PR #25)
+- Restored standard tactical RPG terminology (`Aggro`, `AoE`, `Crit Setup`, `Hazard Resistance`, `True Crit`, `Telegraphs`, `Kiting`, `HP`/`ST`, `ATK / AR / CRIT`, `Seed #`, `Companions`) across roster, character creator, HUD, dialogue, and tutorial.
+- Simplified convoluted/archaic headings and CTAs on the main landing screen (`src/ui/landing.ts`) into direct, clear wording (`Start playing`, `Open exploration, tactical combat`, `The four bosses`, `Playable races`, `Sign in or create an account`).
+
 ### Added — Undertale-Style Interactive RPG Dialogue & World Inspection Box (#21, PR #22)
 - Added pure RPG dialogue & world interaction script engine (`src/world/dialogue.ts`, tested in `src/world/dialogue.test.ts`) covering wandering companions (NPCs), sworn companions traveling beside you, all 6 landmarks (Campfire, Shrine of Vitality, Shrine of Fate, Relic Chest, Cursed Altar, Boss Sanctum Gate), nearby hazards (with Twist of Fate disarm choice), ambient realm inspection, and Boss Awakening proclamations.
 - Built double-bordered Undertale-style **RPG Dialogue Box** (`src/ui/dialogueBox.ts`) integrated into `src/ui/worldExplorer.ts` with framed manifest portraits, `* ` narrative bullets, character-by-character typewriter reveal (`prefers-reduced-motion` aware), keyboard/pointer choice cursor (`◆`), and automatic world pause while reading.
