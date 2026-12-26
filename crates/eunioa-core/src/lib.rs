@@ -2,8 +2,11 @@ pub mod assets;
 pub mod auth;
 pub mod bosses;
 pub mod campaign;
+pub mod codec;
 pub mod combat;
+pub mod pathfinding;
 pub mod roster;
+pub mod visibility;
 pub mod world;
 
 use serde::{Deserialize, Serialize};
