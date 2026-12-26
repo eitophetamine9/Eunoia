@@ -32,6 +32,7 @@ import {
 } from "../world/engine.ts";
 import { TutorialQuestTracker } from "../world/tutorialQuest.ts";
 import { DialogueBoxController } from "./dialogueBox.ts";
+import { getBiomeScene } from "./scenes.ts";
 import { openTutorialOverlay } from "./tutorial.ts";
 
 export interface WorldExplorerProps {
@@ -197,7 +198,7 @@ function renderDiceBannerHtml(outcome: DiceRollOutcome): string {
 
   return `
     <div class="flex items-center gap-3.5 border px-4 py-3 shadow-2xl shadow-black/80 backdrop-blur ${tierColors}">
-      <div class="flex shrink-0 items-center gap-1.5 border border-white/10 bg-[#08080a] p-1">
+      <div class="eunioa-die-spin flex shrink-0 items-center gap-1.5 border border-white/10 bg-[#08080a] p-1">
         ${mainDie ? renderPlaceholderSvg(mainDie, 32) : ""}
         ${bonusDie ? renderPlaceholderSvg(bonusDie, 22) : ""}
       </div>
@@ -333,8 +334,9 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
                 <span>HP</span>
                 <span id="hud-hp-text">${sim.slot.stats.hp}/${sim.slot.stats.maxHp}</span>
               </div>
-              <div class="mt-0.5 h-1.5 border border-[#2d2020] bg-[#140e0e]">
-                <div id="hud-hp-bar" class="h-full bg-[#a83232] transition-all" style="width: 100%"></div>
+              <div class="relative mt-0.5 h-1.5 overflow-hidden border border-[#2d2020] bg-[#140e0e]">
+                <div id="hud-hp-ghost" class="eunioa-ghost-bar absolute inset-y-0 left-0 bg-[#f0cf88]/65" style="width: 100%"></div>
+                <div id="hud-hp-bar" class="relative h-full bg-[#a83232] transition-all duration-150" style="width: 100%"></div>
               </div>
             </div>
             <div class="w-24 sm:w-28">
@@ -394,6 +396,18 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           <canvas id="world-canvas" class="block h-full w-full cursor-crosshair"></canvas>
 
           <div
+            id="low-hp-vignette"
+            aria-hidden="true"
+            class="eunioa-low-hp-vignette pointer-events-none absolute inset-0 z-10 hidden"
+          ></div>
+
+          <div
+            id="biome-entry-banner"
+            aria-live="polite"
+            class="pointer-events-none absolute top-16 left-1/2 z-20 hidden -translate-x-1/2 text-center"
+          ></div>
+
+          <div
             id="tutorial-quest-banner"
             class="pointer-events-auto absolute top-3 left-3 z-20 hidden w-[calc(100%-8.5rem)] max-w-xs border border-[#4a3e28] bg-[#0d0d10]/94 p-3 shadow-xl shadow-black/80 backdrop-blur"
           ></div>
@@ -406,8 +420,9 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
               <span id="boss-hud-name" class="font-serif text-sm font-bold tracking-wide text-[#f3ecdd]"></span>
               <span id="boss-hud-phase" class="border border-[#c9963b]/50 bg-[#181209] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#f0cf88]"></span>
             </div>
-            <div class="mt-2 h-2 border border-[#3a1d1d] bg-[#170c0c]">
-              <div id="boss-hud-fill" class="h-full bg-gradient-to-r from-[#8c1d1d] via-[#b83227] to-[#c9963b] transition-all" style="width: 100%"></div>
+            <div class="relative mt-2 h-2 overflow-hidden border border-[#3a1d1d] bg-[#170c0c]">
+              <div id="boss-hud-ghost" class="eunioa-ghost-bar absolute inset-y-0 left-0 bg-[#f0cf88]/70" style="width: 100%"></div>
+              <div id="boss-hud-fill" class="relative h-full bg-gradient-to-r from-[#8c1d1d] via-[#b83227] to-[#c9963b] transition-all duration-150" style="width: 100%"></div>
             </div>
             <div id="boss-hud-hp" class="mt-1 text-right font-mono text-[10px] text-[#d9a6a6]"></div>
           </div>
@@ -551,13 +566,17 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   const bossHudBar = container.querySelector<HTMLElement>("#boss-hud-bar")!;
   const bossHudName = container.querySelector<HTMLElement>("#boss-hud-name")!;
   const bossHudPhase = container.querySelector<HTMLElement>("#boss-hud-phase")!;
+  const bossHudGhost = container.querySelector<HTMLElement>("#boss-hud-ghost")!;
   const bossHudFill = container.querySelector<HTMLElement>("#boss-hud-fill")!;
   const bossHudHp = container.querySelector<HTMLElement>("#boss-hud-hp")!;
   const hpTextEl = container.querySelector<HTMLElement>("#hud-hp-text")!;
+  const hpGhostEl = container.querySelector<HTMLElement>("#hud-hp-ghost")!;
   const hpBarEl = container.querySelector<HTMLElement>("#hud-hp-bar")!;
   const stTextEl = container.querySelector<HTMLElement>("#hud-st-text")!;
   const stBarEl = container.querySelector<HTMLElement>("#hud-st-bar")!;
   const saveStatusEl = container.querySelector<HTMLElement>("#hud-save-status")!;
+  const lowHpVignetteEl = container.querySelector<HTMLElement>("#low-hp-vignette")!;
+  const biomeBannerEl = container.querySelector<HTMLElement>("#biome-entry-banner")!;
   const tutorialBannerEl = container.querySelector<HTMLElement>("#tutorial-quest-banner")!;
   const poiPromptEl = container.querySelector<HTMLElement>("#poi-prompt")!;
   const dialogueHostEl = container.querySelector<HTMLElement>("#dialogue-box-host")!;
@@ -575,6 +594,34 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   const drawerCompanionsEl = container.querySelector<HTMLElement>("#drawer-companions")!;
   const joystickEl = container.querySelector<HTMLElement>("#virtual-joystick")!;
   const puckEl = container.querySelector<HTMLElement>("#joystick-puck")!;
+
+  let biomeBannerTimerId: number | null = null;
+  const showBiomeEntryBanner = (biomeId: string): void => {
+    const scene = getBiomeScene(biomeId);
+    if (biomeBannerTimerId !== null) {
+      window.clearTimeout(biomeBannerTimerId);
+      biomeBannerTimerId = null;
+    }
+    biomeBannerEl.classList.remove("hidden", "eunioa-biome-banner");
+    biomeBannerEl.innerHTML = `
+      <div class="px-6 py-2">
+        <div class="font-serif text-xl font-bold uppercase tracking-[0.24em] text-[#f3ecdd] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:text-2xl">
+          ${escapeHtml(scene.biomeName)}
+        </div>
+        <div class="mx-auto my-1.5 h-px w-40 bg-gradient-to-r from-transparent via-[#c9963b] to-transparent"></div>
+        <div class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c9963b]">
+          Domain of ${escapeHtml(scene.bossName.split(" ")[0])}
+        </div>
+      </div>
+    `;
+    void biomeBannerEl.offsetWidth;
+    biomeBannerEl.classList.add("eunioa-biome-banner");
+    biomeBannerTimerId = window.setTimeout(() => {
+      biomeBannerEl.classList.add("hidden");
+      biomeBannerEl.classList.remove("eunioa-biome-banner");
+      biomeBannerTimerId = null;
+    }, 2850);
+  };
 
   const syncLogDom = (): void => {
     levelEl.textContent = `${getClassName(props.slot.classId, props.slot.customClass)} Lv ${sim.slot.level}`;
@@ -991,6 +1038,10 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
   const cleanup = (): void => {
     cancelAnimationFrame(rafId);
+    if (biomeBannerTimerId !== null) {
+      window.clearTimeout(biomeBannerTimerId);
+      biomeBannerTimerId = null;
+    }
     closeGuideOverlay?.();
     dialogue.destroy();
     window.removeEventListener("keydown", onKeyDown);
@@ -1116,6 +1167,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     if (biomeChanged) {
       persistAutoSave();
       syncLogDom();
+      showBiomeEntryBanner(sim.currentBiome);
     } else if (sim.eventLog.length !== prevLogLen) {
       syncLogDom();
     }
@@ -1384,7 +1436,9 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       bossHudBar.classList.remove("hidden");
       bossHudName.textContent = `${boss.spec.name} (${boss.spec.raceLabel})`;
       bossHudPhase.textContent = `Phase ${boss.phase}`;
-      bossHudFill.style.width = `${Math.round((boss.hp / boss.maxHp) * 100)}%`;
+      const bossPct = `${Math.round((boss.hp / boss.maxHp) * 100)}%`;
+      bossHudFill.style.width = bossPct;
+      bossHudGhost.style.width = bossPct;
       bossHudHp.textContent = `${boss.hp} / ${boss.maxHp} HP · ${boss.armor} AR`;
     } else {
       bossHudBar.classList.add("hidden");
@@ -1496,7 +1550,11 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     if (hudCache.hp !== hpLabel) {
       hudCache.hp = hpLabel;
       hpTextEl.textContent = hpLabel;
-      hpBarEl.style.width = `${Math.round((sim.slot.stats.hp / sim.slot.stats.maxHp) * 100)}%`;
+      const hpPct = `${Math.round((sim.slot.stats.hp / sim.slot.stats.maxHp) * 100)}%`;
+      hpBarEl.style.width = hpPct;
+      hpGhostEl.style.width = hpPct;
+      const isLowHp = !reducedMotion && sim.slot.stats.hp > 0 && sim.slot.stats.hp / sim.slot.stats.maxHp <= 0.25;
+      lowHpVignetteEl.classList.toggle("hidden", !isLowHp);
     }
     const stLabel = `${sim.slot.stats.stamina}/${sim.slot.stats.maxStamina}`;
     if (hudCache.st !== stLabel) {
@@ -1542,7 +1600,10 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       if (ageMs < 5500) {
         if (lastRenderedDiceMs !== sim.lastDiceRoll.triggeredAtMs) {
           lastRenderedDiceMs = sim.lastDiceRoll.triggeredAtMs;
+          diceBannerEl.classList.remove("eunioa-dice-banner-enter");
           diceBannerEl.innerHTML = renderDiceBannerHtml(sim.lastDiceRoll.outcome);
+          void diceBannerEl.offsetWidth;
+          diceBannerEl.classList.add("eunioa-dice-banner-enter");
         }
         diceBannerEl.classList.remove("hidden");
       } else {
@@ -1556,6 +1617,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   resizeCanvas();
   syncLogDom();
   syncTutorialDom();
+  showBiomeEntryBanner(sim.currentBiome);
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("resize", resizeCanvas);
