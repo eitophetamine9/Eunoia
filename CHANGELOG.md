@@ -4,6 +4,11 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — Subtle Post-Login Transitions, Animated Hero Stat Bars & Artwork Showcase (#36, PR #37)
+- Refactored `src/ui/campaignHub.ts` so post-login tab switches (`Campaigns`, `Forge new`, `Run history`, `Milestones & settings`) smoothly glide `#hub-main` (`190ms` fade + lift) while keeping the header stationary.
+- Upgraded Hero Sheet and Landing Page stat bars (`src/ui/campaignCreator.ts`, `src/ui/landing.ts`) to persist DOM nodes in place, smoothly animating bar fill widths (`320ms`), tweening numbers, and showing brief `+N`/`-N` delta badges whenever Race, Class, or Custom Class points change.
+- Added framed Race (`4:5`) & Class (`1:1`) custom artwork showcase slots (`src/ui/artwork.ts`) automatically loading dropped-in `.png` files from `assets/portraits/races/*.png` and `assets/portraits/classes/*.png` (documented in local-only `pixel_art_guide.md` Section 15).
+
 ### Added — Roadmap Phase R3: Mobile-First Ergonomics & Installable Offline PWA (#33, PR #34)
 - Added installable offline PWA support (`public/manifest.webmanifest`, `public/icon.svg`, `public/sw.js`) registered in production builds with strict CSP (`worker-src 'self'; manifest-src 'self'`).
 - Updated `index.html` with `viewport-fit=cover` (removing `user-scalable=no` for accessibility) and added safe-area inset helpers (`src/styles/main.css`) with `100dvh` world viewport sizing.

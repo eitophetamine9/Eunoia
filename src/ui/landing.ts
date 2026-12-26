@@ -1,11 +1,12 @@
 import { getAsset, getAssetsByCategory, renderPlaceholderSvg } from "../assets/manifest.ts";
 import { DEV_ACCOUNT_PASSWORD, DEV_ACCOUNT_USERNAME } from "../auth/devAccount.ts";
 import type { AuthService } from "../auth/service.ts";
-import type { AccountRecord } from "../auth/types.ts";
-import { localBuildCalculator } from "../campaign/roster.ts";
+import type { AccountRecord, CharacterStats } from "../auth/types.ts";
+import { localBuildCalculator, STARTER_CLASSES } from "../campaign/roster.ts";
 import { escapeHtml } from "../utils/sanitize.ts";
 import type { WorldGenerator } from "../wasm/bridge.ts";
 import { CHUNK_SIZE } from "../world/engine.ts";
+import { hydrateArtworkSlots, renderArtworkShowcaseHtml } from "./artwork.ts";
 import { PLAYABLE_RACES } from "./races.ts";
 import { BIOME_SCENES } from "./scenes.ts";
 import { renderTutorialInteractiveBody, wireTutorialContainer } from "./tutorial.ts";
@@ -63,6 +64,8 @@ const PREVIEW_PALETTES: Record<
 export function mountLandingPage(container: HTMLElement, props: LandingPageProps): () => void {
   let activeTab: AuthTab = props.localAccountCount > 0 ? "signin" : "register";
   let selectedRaceId = PLAYABLE_RACES[0].assetId;
+  let selectedClassId = STARTER_CLASSES[0].id;
+  let prevLandingStats: CharacterStats | null = null;
   let previewBiomeId = BIOME_SCENES[0].biomeId;
   let errorMessage = "";
   let usernameDraft = "";
@@ -82,67 +85,143 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
     }
   };
 
-  const renderLineagePanel = (): string => {
-    const race = PLAYABLE_RACES.find((r) => r.assetId === selectedRaceId) ?? PLAYABLE_RACES[0];
-    const raceAsset = getAsset(race.assetId);
-    const statsRes = localBuildCalculator.computeBuildStats(race.assetId, "class_warden", null);
-    const baseStats = statsRes.ok ? statsRes.stats : null;
+  const LANDING_STAT_SPECS: { key: keyof CharacterStats; label: string; max: number; suffix: string }[] = [
+    { key: "maxHp", label: "Max HP", max: 165, suffix: "" },
+    { key: "maxStamina", label: "Stamina", max: 125, suffix: "" },
+    { key: "armor", label: "Armor", max: 22, suffix: "" },
+    { key: "attack", label: "Attack", max: 24, suffix: "" },
+    { key: "agility", label: "Agility", max: 22, suffix: "" },
+    { key: "perception", label: "Perception", max: 22, suffix: "" },
+    { key: "critSetup", label: "Crit Setup", max: 22, suffix: "" },
+    { key: "hazardResist", label: "Hazard Resistance", max: 50, suffix: "%" }
+  ];
 
-    const statBars = baseStats
-      ? [
-          { label: "Max HP", value: baseStats.maxHp, max: 160 },
-          { label: "Stamina", value: baseStats.maxStamina, max: 120 },
-          { label: "Armor", value: baseStats.armor, max: 22 },
-          { label: "Attack", value: baseStats.attack, max: 24 },
-          { label: "Agility", value: baseStats.agility, max: 22 },
-          { label: "Perception", value: baseStats.perception, max: 22 },
-          { label: "Crit Setup", value: baseStats.critSetup, max: 22 },
-          { label: "Hazard Resistance", value: baseStats.hazardResist, max: 50 }
-        ]
-      : [];
+  const renderLineageBioHtml = (): string => {
+    const race = PLAYABLE_RACES.find((r) => r.assetId === selectedRaceId) ?? PLAYABLE_RACES[0];
+    const cls = STARTER_CLASSES.find((c) => c.id === selectedClassId) ?? STARTER_CLASSES[0];
 
     return `
-      <div class="grid grid-cols-1 gap-8 border-t border-[#262420] pt-8 lg:grid-cols-12">
-        <div class="flex flex-col gap-5 lg:col-span-5">
-          <div class="flex items-center gap-4">
-            <div class="flex h-20 w-20 shrink-0 items-center justify-center border border-[#3a342a] bg-[#0d0d10]">
-              ${raceAsset ? renderPlaceholderSvg(raceAsset, 60) : ""}
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#c9963b]">${escapeHtml(race.epithet)}</p>
-              <h3 class="mt-1 font-serif text-3xl font-bold text-[#ece3d1]">${escapeHtml(race.name)}</h3>
-            </div>
+      <div class="eunioa-panel-fade space-y-5">
+        <div class="grid grid-cols-5 items-end gap-3">
+          <div class="col-span-3">
+            ${renderArtworkShowcaseHtml(race.assetId, "race", race.name, race.epithet)}
           </div>
-          <p class="text-sm leading-relaxed text-[#a8a090]">${escapeHtml(race.summary)}</p>
-          <ul class="space-y-1.5 border-t border-[#262420] pt-4 text-xs text-[#c8bfad]">
-            ${race.traits
-              .map(
-                (t) =>
-                  `<li class="flex items-center gap-2"><span class="h-1 w-1 bg-[#c9963b]"></span><span>${escapeHtml(t)}</span></li>`
-              )
-              .join("")}
-          </ul>
+          <div class="col-span-2">
+            ${renderArtworkShowcaseHtml(cls.id, "class", cls.name, cls.role, true)}
+          </div>
         </div>
-
-        <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:col-span-7">
-          ${statBars
-            .map((bar) => {
-              const pct = Math.min(100, Math.round((bar.value / bar.max) * 100));
-              return `
-                <div class="border border-[#24221e] bg-[#0e0e12] px-4 py-3">
-                  <div class="flex items-center justify-between text-xs">
-                    <span class="text-[#9e9687]">${escapeHtml(bar.label)}</span>
-                    <span class="font-mono font-bold text-[#ece3d1]">${bar.value}</span>
-                  </div>
-                  <div class="mt-2 h-1.5 w-full bg-[#1d1c19]">
-                    <div class="h-full bg-[#c9963b]" style="width: ${pct}%"></div>
-                  </div>
-                </div>`;
-            })
+        <p class="text-sm leading-relaxed text-[#a8a090]">${escapeHtml(race.summary)}</p>
+        <ul class="space-y-1.5 border-t border-[#262420] pt-4 text-xs text-[#c8bfad]">
+          ${race.traits
+            .map(
+              (t) =>
+                `<li class="flex items-center gap-2"><span class="h-1 w-1 bg-[#c9963b]"></span><span>${escapeHtml(t)}</span></li>`
+            )
             .join("")}
-        </div>
+        </ul>
       </div>
     `;
+  };
+
+  const renderLineagePanelShell = (): string => `
+    <div class="grid grid-cols-1 gap-8 border-t border-[#262420] pt-8 lg:grid-cols-12">
+      <div id="lineage-bio-host" class="lg:col-span-5">
+        ${renderLineageBioHtml()}
+      </div>
+
+      <div class="space-y-4 lg:col-span-7">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-mono text-[10px] uppercase tracking-[0.2em] text-[#8d8577]">Preview with starter class</span>
+          <div class="flex flex-wrap gap-1.5" role="group" aria-label="Preview starter class">
+            ${STARTER_CLASSES.map(
+              (cls) => `
+              <button
+                type="button"
+                data-landing-class="${cls.id}"
+                class="border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider transition ${
+                  selectedClassId === cls.id
+                    ? "border-[#c9963b] bg-[#c9963b]/15 text-[#f0cf88]"
+                    : "border-[#262420] bg-[#0d0d10] text-[#8d8577] hover:text-[#ece3d1]"
+                }"
+              >
+                ${escapeHtml(cls.name)}
+              </button>`
+            ).join("")}
+          </div>
+        </div>
+
+        <div id="lineage-stat-bars" class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          ${LANDING_STAT_SPECS.map(
+            (spec) => `
+            <div class="border border-[#24221e] bg-[#0e0e12] px-4 py-3" data-landing-stat="${spec.key}">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-[#9e9687]">${escapeHtml(spec.label)}</span>
+                <div class="flex items-center gap-1.5">
+                  <span data-stat-delta class="font-mono text-[10px] font-bold"></span>
+                  <span data-stat-num class="font-mono font-bold text-[#ece3d1]">0${spec.suffix}</span>
+                </div>
+              </div>
+              <div class="mt-2 h-1.5 w-full overflow-hidden bg-[#1d1c19]">
+                <div data-stat-bar class="eunioa-stat-fill h-full bg-[#c9963b]" style="width: 0%"></div>
+              </div>
+            </div>`
+          ).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+
+  const syncLineageStats = (animate: boolean): void => {
+    const statsRes = localBuildCalculator.computeBuildStats(selectedRaceId, selectedClassId, null);
+    if (!statsRes.ok) {
+      return;
+    }
+    const nextStats = statsRes.stats;
+    for (const spec of LANDING_STAT_SPECS) {
+      const row = container.querySelector<HTMLElement>(`[data-landing-stat="${spec.key}"]`);
+      if (!row) {
+        continue;
+      }
+      const numEl = row.querySelector<HTMLElement>("[data-stat-num]");
+      const deltaEl = row.querySelector<HTMLElement>("[data-stat-delta]");
+      const barEl = row.querySelector<HTMLElement>("[data-stat-bar]");
+      const nextVal = nextStats[spec.key];
+      const prevVal = prevLandingStats ? prevLandingStats[spec.key] : nextVal;
+      const delta = nextVal - prevVal;
+      const pct = Math.min(100, Math.round((nextVal / spec.max) * 100));
+
+      if (barEl) {
+        barEl.style.width = `${pct}%`;
+      }
+      if (numEl) {
+        if (!animate || reducedMotion || prevVal === nextVal) {
+          numEl.textContent = `${nextVal}${spec.suffix}`;
+        } else {
+          const start = performance.now();
+          const tickNum = (now: number): void => {
+            if (!numEl.isConnected) return;
+            const t = Math.min(1, (now - start) / 240);
+            const cur = Math.round(prevVal + (nextVal - prevVal) * (1 - Math.pow(1 - t, 3)));
+            numEl.textContent = `${cur}${spec.suffix}`;
+            if (t < 1) requestAnimationFrame(tickNum);
+          };
+          requestAnimationFrame(tickNum);
+        }
+      }
+      if (deltaEl) {
+        deltaEl.classList.remove("eunioa-stat-delta");
+        if (animate && delta !== 0) {
+          deltaEl.textContent = delta > 0 ? `+${delta}` : `${delta}`;
+          deltaEl.className = `eunioa-stat-delta font-mono text-[10px] font-bold ${
+            delta > 0 ? "text-[#6ee7b7]" : "text-[#f39c9c]"
+          }`;
+          void deltaEl.offsetWidth;
+        } else {
+          deltaEl.textContent = "";
+        }
+      }
+    }
+    prevLandingStats = { ...nextStats };
   };
 
   const renderAuthLedger = (): string => `
@@ -530,6 +609,14 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
   };
 
   const wireLineageHandlers = (): void => {
+    const refreshBio = (): void => {
+      const bioHost = container.querySelector<HTMLElement>("#lineage-bio-host");
+      if (bioHost) {
+        bioHost.innerHTML = renderLineageBioHtml();
+        hydrateArtworkSlots(bioHost);
+      }
+    };
+
     container.querySelectorAll<HTMLButtonElement>("[data-lineage-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const nextRace = btn.dataset.lineageTab;
@@ -543,13 +630,37 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             tab.classList.toggle("border-transparent", !active);
             tab.classList.toggle("text-[#7c7568]", !active);
           });
-          const host = container.querySelector<HTMLElement>("#lineage-panel-host");
-          if (host) {
-            host.innerHTML = renderLineagePanel();
-          }
+          refreshBio();
+          syncLineageStats(true);
         }
       });
     });
+
+    container.querySelectorAll<HTMLButtonElement>("[data-landing-class]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextClass = btn.dataset.landingClass;
+        if (nextClass && nextClass !== selectedClassId) {
+          selectedClassId = nextClass;
+          container.querySelectorAll<HTMLButtonElement>("[data-landing-class]").forEach((b) => {
+            const active = b.dataset.landingClass === selectedClassId;
+            b.classList.toggle("border-[#c9963b]", active);
+            b.classList.toggle("bg-[#c9963b]/15", active);
+            b.classList.toggle("text-[#f0cf88]", active);
+            b.classList.toggle("border-[#262420]", !active);
+            b.classList.toggle("bg-[#0d0d10]", !active);
+            b.classList.toggle("text-[#8d8577]", !active);
+          });
+          refreshBio();
+          syncLineageStats(true);
+        }
+      });
+    });
+
+    const bioHost = container.querySelector<HTMLElement>("#lineage-bio-host");
+    if (bioHost) {
+      hydrateArtworkSlots(bioHost);
+    }
+    syncLineageStats(false);
   };
 
   const render = (): void => {
@@ -808,7 +919,7 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
               </div>
 
               <div id="lineage-panel-host">
-                ${renderLineagePanel()}
+                ${renderLineagePanelShell()}
               </div>
             </div>
           </section>
