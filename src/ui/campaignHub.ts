@@ -9,6 +9,7 @@ import {
 } from "../campaign/roster.ts";
 import { escapeHtml } from "../utils/sanitize.ts";
 import type { BuildCalculator } from "../wasm/bridge.ts";
+import { isTutorialDone, resetTutorialProgress } from "../world/tutorialQuest.ts";
 import { mountCampaignCreator } from "./campaignCreator.ts";
 import { BIOME_SCENES, getBiomeScene } from "./scenes.ts";
 import { openTutorialOverlay } from "./tutorial.ts";
@@ -343,13 +344,13 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
           </div>
         </section>
 
-        <section class="border border-[#4a3e28] bg-[#12100c] p-6">
+        <section class="border border-[#4a3e28] bg-[#12100c] p-6 space-y-5">
           <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c9963b]">Early access option</p>
               <h3 class="mt-1 font-serif text-lg font-bold text-[#ece3d1]">Unlock Custom Class early</h3>
               <p class="mt-1 text-xs text-[#9e9687]">
-                Skip the milestone requirement on this account so you can try the 10-point Custom Class Forge right away.
+                Skip the milestone requirement on this account so you can try the 10-point Custom Class Builder right away.
               </p>
             </div>
             <label class="inline-flex shrink-0 cursor-pointer items-center gap-3 border border-[#3a342a] bg-[#08080a] px-4 py-2.5">
@@ -363,6 +364,27 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                 ${account.milestones.devUnlockCustomClass ? "Unlocked" : "Default"}
               </span>
             </label>
+          </div>
+
+          <div class="flex flex-col gap-4 border-t border-[#2d271c] pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c9963b]">In-game onboarding</p>
+              <h3 class="mt-1 font-serif text-lg font-bold text-[#ece3d1]">Guided 5-step world tutorial</h3>
+              <p class="mt-1 text-xs text-[#9e9687]">
+                ${
+                  isTutorialDone(typeof window !== "undefined" ? window.localStorage : null, account.username)
+                    ? "Completed or skipped on this account. Reset to replay the interactive tutorial next time you enter a world."
+                    : "Active on your next world entry — guides you through movement, Dash & Guard, dialogue, combat, and campfires."
+                }
+              </p>
+            </div>
+            <button
+              id="reset-tutorial-btn"
+              type="button"
+              class="shrink-0 border border-[#3a342a] bg-[#08080a] px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#f0cf88] transition hover:border-[#c9963b]"
+            >
+              Replay tutorial
+            </button>
           </div>
         </section>
       </div>
@@ -611,6 +633,13 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
         updateAccount(nextAccount);
         render();
       });
+
+    container.querySelector("#reset-tutorial-btn")?.addEventListener("click", () => {
+      resetTutorialProgress(typeof window !== "undefined" ? window.localStorage : null, account.username);
+      noticeMessage = "Guided in-game tutorial reset — resume any campaign to replay it.";
+      activeTab = "campaigns";
+      render();
+    });
   };
 
   render();
