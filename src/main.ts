@@ -41,7 +41,7 @@ async function bootstrap(): Promise<void> {
 
   const store = new LocalStorageAccountStore(window.localStorage);
   const sfx = new SfxPlayer(window.localStorage);
-  let wasmStatus = "WASM Offline";
+  let wasmStatus = "Engine Offline";
   let wasmReady = false;
   let hasher: CredentialHasher = fallbackHasher;
   let calculator: BuildCalculator = localBuildCalculator;
@@ -56,7 +56,7 @@ async function bootstrap(): Promise<void> {
     worldGenerator = bridge;
     combatOracle = bridge;
     wasmReady = true;
-    wasmStatus = `WASM v${bridge.engineInfo.version} · ${bridge.engineInfo.assetCount} Assets`;
+    wasmStatus = "Realm Engine Ready";
   } catch (err) {
     wasmStatus = err instanceof Error ? err.message : "WASM initialization failed";
   }

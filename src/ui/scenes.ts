@@ -18,7 +18,7 @@ export const BIOME_SCENES: BiomeSceneInfo[] = [
     bossId: "boss_theodore",
     bossName: "Theodore the Dark Mage",
     raceLabel: "Human Sovereign",
-    doctrine: "Void AoE zones, Ash Cultist summons, and stamina-draining curses.",
+    doctrine: "Spreading void zones, summoned cultists, and curses that drain your stamina.",
     imageSrc: "/assets/scenes/photo-f186551998-1280.jpg",
     imageSrcSet:
       "/assets/scenes/photo-f186551998-500.jpg 500w, /assets/scenes/photo-f186551998-960.jpg 960w, /assets/scenes/photo-f186551998-1280.jpg 1280w",
@@ -31,7 +31,7 @@ export const BIOME_SCENES: BiomeSceneInfo[] = [
     bossId: "boss_reverie",
     bossName: "Reverie the Illusive Dark Elf",
     raceLabel: "Elf Sovereign",
-    doctrine: "Shadow-stepping ambushes, shatterable decoys, and flanking strikes.",
+    doctrine: "Sudden shadow leaps, breakable illusions, and swift strikes from behind.",
     imageSrc: "/assets/scenes/photo-f61769724-1280.jpg",
     imageSrcSet:
       "/assets/scenes/photo-f61769724-500.jpg 500w, /assets/scenes/photo-f61769724-960.jpg 960w, /assets/scenes/photo-f61769724-1280.jpg 1280w",
@@ -44,7 +44,7 @@ export const BIOME_SCENES: BiomeSceneInfo[] = [
     bossId: "boss_heathestium",
     bossName: "Heathestium the Corrupt Dwarven King",
     raceLabel: "Dwarf Sovereign",
-    doctrine: "Seismic shockwaves, mid-fight armor break, and erupting molten fissures.",
+    doctrine: "Earth-shaking slams, mid-fight armor shatters, and erupting lava cracks.",
     imageSrc: "/assets/scenes/photo-f19496608.jpg",
     imageSrcSet:
       "/assets/scenes/photo-f19496608-500.jpg 500w, /assets/scenes/photo-f19496608-960.jpg 960w, /assets/scenes/photo-f19496608.jpg 1280w",
@@ -57,7 +57,7 @@ export const BIOME_SCENES: BiomeSceneInfo[] = [
     bossId: "boss_glukezy",
     bossName: "Glukezy the Ancient Goblin Shaman",
     raceLabel: "Goblin Sovereign",
-    doctrine: "Destroyable buff totems, toxic hex pools, and frenzy healing chants.",
+    doctrine: "Breakable ritual totems, cursed ground pools, and chants that mend his wounds.",
     imageSrc: "/assets/scenes/photo-f120101408.jpg",
     imageSrcSet:
       "/assets/scenes/photo-f120101408-500.jpg 500w, /assets/scenes/photo-f120101408-960.jpg 960w, /assets/scenes/photo-f120101408.jpg 1280w",

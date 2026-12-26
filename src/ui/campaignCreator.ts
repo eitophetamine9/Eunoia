@@ -28,12 +28,12 @@ export interface CampaignCreatorProps {
 type CustomStatKey = "vitality" | "endurance" | "guard" | "might" | "agility" | "critSetup";
 
 const CUSTOM_STAT_ROWS: { key: CustomStatKey; label: string; effect: string }[] = [
-  { key: "vitality", label: "Vitality", effect: "+8 Max HP / pt" },
-  { key: "endurance", label: "Endurance", effect: "+6 Stamina / pt" },
-  { key: "guard", label: "Guard", effect: "+2 Armor / pt" },
-  { key: "might", label: "Might", effect: "+2 Attack / pt" },
+  { key: "vitality", label: "Health", effect: "+8 Max Health / pt" },
+  { key: "endurance", label: "Stamina", effect: "+6 Max Stamina / pt" },
+  { key: "guard", label: "Defense", effect: "+2 Defense / pt" },
+  { key: "might", label: "Strength", effect: "+2 Strength / pt" },
   { key: "agility", label: "Agility", effect: "+2 Agility / pt" },
-  { key: "critSetup", label: "Crit Setup", effect: "+2 Crit Setup / pt" }
+  { key: "critSetup", label: "Precision", effect: "+2 Precision / pt" }
 ];
 
 export function mountCampaignCreator(container: HTMLElement, props: CampaignCreatorProps): void {
@@ -69,14 +69,14 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
 
     const previewBars = statsPreview.ok
       ? [
-          { label: "Max HP", value: String(statsPreview.stats.maxHp), pct: Math.min(100, Math.round((statsPreview.stats.maxHp / 175) * 100)) },
+          { label: "Max Health", value: String(statsPreview.stats.maxHp), pct: Math.min(100, Math.round((statsPreview.stats.maxHp / 175) * 100)) },
           { label: "Stamina", value: String(statsPreview.stats.maxStamina), pct: Math.min(100, Math.round((statsPreview.stats.maxStamina / 125) * 100)) },
-          { label: "Armor", value: String(statsPreview.stats.armor), pct: Math.min(100, Math.round((statsPreview.stats.armor / 24) * 100)) },
-          { label: "Attack", value: String(statsPreview.stats.attack), pct: Math.min(100, Math.round((statsPreview.stats.attack / 26) * 100)) },
+          { label: "Defense", value: String(statsPreview.stats.armor), pct: Math.min(100, Math.round((statsPreview.stats.armor / 24) * 100)) },
+          { label: "Strength", value: String(statsPreview.stats.attack), pct: Math.min(100, Math.round((statsPreview.stats.attack / 26) * 100)) },
           { label: "Agility", value: String(statsPreview.stats.agility), pct: Math.min(100, Math.round((statsPreview.stats.agility / 24) * 100)) },
-          { label: "Perception", value: String(statsPreview.stats.perception), pct: Math.min(100, Math.round((statsPreview.stats.perception / 24) * 100)) },
-          { label: "Crit Setup", value: String(statsPreview.stats.critSetup), pct: Math.min(100, Math.round((statsPreview.stats.critSetup / 24) * 100)) },
-          { label: "Hazard Ward", value: `${statsPreview.stats.hazardResist}%`, pct: Math.min(100, Math.round((statsPreview.stats.hazardResist / 50) * 100)) }
+          { label: "Sight", value: String(statsPreview.stats.perception), pct: Math.min(100, Math.round((statsPreview.stats.perception / 24) * 100)) },
+          { label: "Precision", value: String(statsPreview.stats.critSetup), pct: Math.min(100, Math.round((statsPreview.stats.critSetup / 24) * 100)) },
+          { label: "Trap Ward", value: `${statsPreview.stats.hazardResist}%`, pct: Math.min(100, Math.round((statsPreview.stats.hazardResist / 50) * 100)) }
         ]
       : [];
 
@@ -84,8 +84,8 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
       <div class="space-y-8">
         <div class="flex flex-wrap items-end justify-between gap-4 border-b border-[#262420] pb-5">
           <div>
-            <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">Campaign forge</p>
-            <h2 class="mt-1 font-serif text-2xl font-bold text-[#ece3d1] sm:text-3xl">Assemble your expedition</h2>
+            <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">New journey</p>
+            <h2 class="mt-1 font-serif text-2xl font-bold text-[#ece3d1] sm:text-3xl">Shape your expedition</h2>
           </div>
           <button
             id="creator-cancel-btn"
@@ -99,7 +99,7 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
         <form id="campaign-create-form" class="grid grid-cols-1 gap-8 lg:grid-cols-12" novalidate>
           <div class="space-y-8 lg:col-span-8">
             <section class="border border-[#262420] bg-[#0d0d10] p-5 sm:p-6">
-              <div class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">01 / Realm, seed &amp; difficulty</div>
+              <div class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">01 / Realm, world number &amp; challenge</div>
 
               <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -116,7 +116,7 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
                 </div>
                 <div>
                   <label for="camp-seed" class="block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a8a090]">
-                    World seed
+                    World number (shapes the map)
                   </label>
                   <div class="mt-1.5 flex gap-2">
                     <input
@@ -139,7 +139,7 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
               </div>
 
               <div class="mt-6">
-                <span class="block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a8a090]">Starting biome</span>
+                <span class="block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a8a090]">Starting realm</span>
                 <div class="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   ${BIOME_OPTIONS.map((b) => {
                     const scene = getBiomeScene(b.id);
@@ -194,7 +194,7 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
             </section>
 
             <section class="border border-[#262420] bg-[#0d0d10] p-5 sm:p-6">
-              <div class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">02 / Lineage</div>
+              <div class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">02 / People</div>
               <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 ${PLAYABLE_RACES.map((race) => {
                   const asset = getAsset(race.assetId);
@@ -224,7 +224,7 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
 
             <section class="border border-[#262420] bg-[#0d0d10] p-5 sm:p-6">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">03 / Calling &amp; custom builder</div>
+                <div class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">03 / Class &amp; custom forge</div>
                 ${
                   unlocked
                     ? `<span class="border border-[#c9963b]/50 bg-[#c9963b]/12 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#f0cf88]">Custom Class Unlocked</span>`
@@ -274,7 +274,7 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
                   </div>
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="font-serif text-sm font-bold text-[#f0cf88]">Custom Class Builder</span>
+                      <span class="font-serif text-sm font-bold text-[#f0cf88]">Custom Class Forge</span>
                       <span class="border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
                         unlocked
                           ? "border-[#3d8b6e]/60 bg-[#0d1914] text-[#6ee7b7]"
@@ -286,8 +286,8 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
                     <p class="mt-1 text-[11px] text-[#9e9687]">
                       ${
                         unlocked
-                          ? "Allocate 10 deterministic stat points (max 5 per attribute) and pair any Primary + Tactical skill."
-                          : "Locked until you slay 1 Calamity Boss, complete 1 run, or enable the Dev Toggle in Settings."
+                          ? "Spend 10 attribute points (up to 5 per stat) and pair any Primary + Tactical skill."
+                          : "Unlocks once you defeat 1 Realm Ruler, finish 1 journey, or enable the early-access toggle in Settings."
                       }
                     </p>
                   </div>
@@ -388,7 +388,7 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
             <div class="sticky top-6 border border-[#332e26] bg-[#0d0d10]">
               <div class="h-px w-full bg-gradient-to-r from-transparent via-[#c9963b]/70 to-transparent"></div>
               <div class="p-5">
-                <p class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c9963b]">Deterministic sheet</p>
+                <p class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c9963b]">Hero sheet</p>
                 <h3 class="mt-1 font-serif text-lg font-bold text-[#ece3d1]">Starting attributes</h3>
 
                 ${
@@ -423,7 +423,7 @@ export function mountCampaignCreator(container: HTMLElement, props: CampaignCrea
                   type="submit"
                   class="mt-6 w-full border border-[#d9a441] bg-[#c9963b] px-4 py-3 text-xs font-bold uppercase tracking-[0.2em] text-[#08080a] transition hover:-translate-y-0.5 hover:bg-[#d8a74c] active:translate-y-0"
                 >
-                  Forge campaign slot
+                  Begin journey
                 </button>
               </div>
             </div>
