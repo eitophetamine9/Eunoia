@@ -298,11 +298,22 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   const keysDown = new Set<string>();
   let joyVecX = 0;
   let joyVecY = 0;
+  let joyAnchorX = 0;
+  let joyAnchorY = 0;
   let activePointerId: number | null = null;
+  let swipeStartX = 0;
+  let swipeStartY = 0;
+  let swipePointerId: number | null = null;
+
+  const pulseHaptic = (pattern: number | number[]): void => {
+    if (!reducedMotion && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(pattern);
+    }
+  };
 
   container.innerHTML = `
-    <div class="flex h-screen flex-col overflow-hidden bg-[#08080a] text-[#e5dcc8] select-none">
-      <header class="z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#262420] bg-[#08080a]/95 px-3 py-2.5 sm:px-4">
+    <div class="flex h-[100dvh] flex-col overflow-hidden bg-[#08080a] text-[#e5dcc8] select-none">
+      <header class="eunioa-safe-top eunioa-safe-x z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#262420] bg-[#08080a]/95 pb-2.5 sm:px-4">
         <div class="flex min-w-0 items-center gap-3">
           <button
             id="world-exit-btn"
@@ -456,62 +467,67 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
             <span class="text-[#ece3d1]">H</span> Guide
           </div>
 
-          <div class="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex items-end justify-between px-3 sm:px-4 lg:bottom-4">
+          <div class="eunioa-safe-bottom eunioa-safe-x pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-2 lg:bottom-2">
             <div
-              id="virtual-joystick"
-              class="pointer-events-auto relative flex h-28 w-28 touch-none items-center justify-center rounded-full border border-[#3a342a] bg-[#0d0d10]/80 shadow-xl backdrop-blur sm:h-32 sm:w-32 lg:hidden"
-              aria-label="Virtual movement joystick"
+              id="joystick-zone"
+              class="pointer-events-auto relative flex h-36 w-36 touch-none items-end justify-start sm:h-40 sm:w-40 lg:hidden"
+              aria-label="Floating movement touch zone"
             >
-              <span class="pointer-events-none absolute top-2 font-mono text-[10px] font-bold text-[#7c7568]">N</span>
-              <span class="pointer-events-none absolute bottom-2 font-mono text-[10px] font-bold text-[#7c7568]">S</span>
-              <span class="pointer-events-none absolute left-2.5 font-mono text-[10px] font-bold text-[#7c7568]">W</span>
-              <span class="pointer-events-none absolute right-2.5 font-mono text-[10px] font-bold text-[#7c7568]">E</span>
               <div
-                id="joystick-puck"
-                class="pointer-events-none h-11 w-11 rounded-full border-2 border-[#c9963b] bg-[#c9963b]/25 shadow-md"
-              ></div>
+                id="virtual-joystick"
+                class="pointer-events-none relative flex h-28 w-28 items-center justify-center rounded-full border border-[#3a342a] bg-[#0d0d10]/75 opacity-80 shadow-xl backdrop-blur transition-opacity sm:h-32 sm:w-32"
+              >
+                <span class="pointer-events-none absolute top-2 font-mono text-[10px] font-bold text-[#7c7568]">N</span>
+                <span class="pointer-events-none absolute bottom-2 font-mono text-[10px] font-bold text-[#7c7568]">S</span>
+                <span class="pointer-events-none absolute left-2.5 font-mono text-[10px] font-bold text-[#7c7568]">W</span>
+                <span class="pointer-events-none absolute right-2.5 font-mono text-[10px] font-bold text-[#7c7568]">E</span>
+                <div
+                  id="joystick-puck"
+                  class="pointer-events-none h-11 w-11 rounded-full border-2 border-[#c9963b] bg-[#c9963b]/25 shadow-md"
+                ></div>
+              </div>
             </div>
 
             <div class="pointer-events-auto ml-auto grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
               <button
                 id="btn-strike"
                 type="button"
-                class="border border-[#9f2c2c] bg-[#1e0c0d]/95 px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#f5c2c2] shadow-lg transition hover:border-[#d9534f] active:scale-95 disabled:opacity-35"
+                class="min-h-11 touch-manipulation border border-[#9f2c2c] bg-[#1e0c0d]/95 px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#f5c2c2] shadow-lg transition hover:border-[#d9534f] active:scale-95 disabled:opacity-35"
               >
                 Strike [J]
               </button>
               <button
                 id="btn-skill-1"
                 type="button"
-                class="border border-[#c9963b]/60 bg-[#14110b]/95 px-2.5 py-2 font-mono text-xs font-semibold text-[#f0cf88] shadow-lg transition hover:border-[#c9963b] active:scale-95 disabled:opacity-35"
+                class="min-h-11 touch-manipulation border border-[#c9963b]/60 bg-[#14110b]/95 px-2.5 py-2 font-mono text-xs font-semibold text-[#f0cf88] shadow-lg transition hover:border-[#c9963b] active:scale-95 disabled:opacity-35"
               >
                 1: ${escapeHtml(primarySkillName)}
               </button>
               <button
                 id="btn-skill-2"
                 type="button"
-                class="border border-[#4a4133] bg-[#111012]/95 px-2.5 py-2 font-mono text-xs font-semibold text-[#d7ccb8] shadow-lg transition hover:border-[#c9963b] active:scale-95 disabled:opacity-35"
+                class="min-h-11 touch-manipulation border border-[#4a4133] bg-[#111012]/95 px-2.5 py-2 font-mono text-xs font-semibold text-[#d7ccb8] shadow-lg transition hover:border-[#c9963b] active:scale-95 disabled:opacity-35"
               >
                 2: ${escapeHtml(tacticalSkillName)}
               </button>
               <button
                 id="btn-dash"
                 type="button"
-                class="border border-[#3a4d5c] bg-[#0c1217]/95 px-2.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#b7d3e8] shadow-lg transition hover:border-[#6da0c4] active:scale-95 disabled:opacity-35"
+                class="min-h-11 touch-manipulation border border-[#3a4d5c] bg-[#0c1217]/95 px-2.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#b7d3e8] shadow-lg transition hover:border-[#6da0c4] active:scale-95 disabled:opacity-35"
               >
                 Dash
               </button>
               <button
                 id="btn-interact"
                 type="button"
-                class="border border-[#3d8b6e]/70 bg-[#0b1712]/95 px-2.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#9de3c6] shadow-lg transition hover:border-[#6ee7b7] active:scale-95 disabled:opacity-35"
+                class="min-h-11 touch-manipulation border border-[#3d8b6e]/70 bg-[#0b1712]/95 px-2.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#9de3c6] shadow-lg transition hover:border-[#6ee7b7] active:scale-95 disabled:opacity-35"
               >
                 Inspect [E]
               </button>
               <button
                 id="btn-fate"
                 type="button"
-                class="border border-[#c9963b]/70 bg-[#171209]/95 px-2.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#f0cf88] shadow-lg transition hover:border-[#e6b95c] active:scale-95 disabled:opacity-35"
+                class="min-h-11 touch-manipulation border border-[#c9963b]/70 bg-[#171209]/95 px-2.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#f0cf88] shadow-lg transition hover:border-[#e6b95c] active:scale-95 disabled:opacity-35"
               >
                 Fate [F]
               </button>
@@ -592,6 +608,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   const drawerExpEl = container.querySelector<HTMLElement>("#drawer-exp")!;
   const drawerCombatStatsEl = container.querySelector<HTMLElement>("#drawer-combat-stats")!;
   const drawerCompanionsEl = container.querySelector<HTMLElement>("#drawer-companions")!;
+  const joystickZoneEl = container.querySelector<HTMLElement>("#joystick-zone")!;
   const joystickEl = container.querySelector<HTMLElement>("#virtual-joystick")!;
   const puckEl = container.querySelector<HTMLElement>("#joystick-puck")!;
 
@@ -743,6 +760,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     }
     if (!beforeBoss && sim.activeBoss) {
       props.sfx.play("bossRoar");
+      pulseHaptic([30, 20, 40]);
       fx.triggerShake(7, 0.35, reducedMotion);
       fx.addFloatingText(sim.activeBoss.x, sim.activeBoss.y - 0.8, sim.activeBoss.spec.name, "#fda4af", 1.15);
     }
@@ -823,6 +841,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       props.sfx.play(res.trueCrit ? "crit" : "strike");
       if (res.trueCrit) {
         fx.triggerShake(6, 0.24, reducedMotion);
+        pulseHaptic([18, 22, 28]);
       }
       fx.addFloatingText(
         sim.playerX + sim.facingX * 1.1,
@@ -965,12 +984,9 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   });
 
   const updateJoystick = (clientX: number, clientY: number): void => {
-    const rect = joystickEl.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const maxRadius = rect.width * 0.34;
-    const dx = clientX - cx;
-    const dy = clientY - cy;
+    const maxRadius = Math.max(36, joystickEl.offsetWidth * 0.34);
+    const dx = clientX - joyAnchorX;
+    const dy = clientY - joyAnchorY;
     const dist = Math.hypot(dx, dy);
     const clamped = Math.min(dist, maxRadius);
     const angle = Math.atan2(dy, dx);
@@ -986,24 +1002,78 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     joyVecX = 0;
     joyVecY = 0;
     puckEl.style.transform = "translate(0px, 0px)";
+    joystickEl.style.transform = "translate(0px, 0px)";
+    joystickEl.classList.add("opacity-80");
+    joystickEl.classList.remove("opacity-100");
   };
 
-  joystickEl.addEventListener("pointerdown", (e) => {
+  joystickZoneEl.addEventListener("pointerdown", (e) => {
+    if (guideOpen || dialogue.isOpen()) {
+      return;
+    }
     activePointerId = e.pointerId;
-    joystickEl.setPointerCapture(e.pointerId);
+    joystickZoneEl.setPointerCapture(e.pointerId);
+    const baseRect = joystickEl.getBoundingClientRect();
+    const defaultCx = baseRect.left + baseRect.width / 2;
+    const defaultCy = baseRect.top + baseRect.height / 2;
+    const shiftX = Math.max(-28, Math.min(28, e.clientX - defaultCx));
+    const shiftY = Math.max(-28, Math.min(28, e.clientY - defaultCy));
+    joystickEl.style.transform = `translate(${shiftX}px, ${shiftY}px)`;
+    joystickEl.classList.remove("opacity-80");
+    joystickEl.classList.add("opacity-100");
+    joyAnchorX = defaultCx + shiftX;
+    joyAnchorY = defaultCy + shiftY;
     updateJoystick(e.clientX, e.clientY);
   });
-  joystickEl.addEventListener("pointermove", (e) => {
+  joystickZoneEl.addEventListener("pointermove", (e) => {
     if (activePointerId === e.pointerId) {
       updateJoystick(e.clientX, e.clientY);
     }
   });
-  joystickEl.addEventListener("pointerup", (e) => {
+  joystickZoneEl.addEventListener("pointerup", (e) => {
     if (activePointerId === e.pointerId) {
       resetJoystick();
     }
   });
-  joystickEl.addEventListener("pointercancel", resetJoystick);
+  joystickZoneEl.addEventListener("pointercancel", resetJoystick);
+
+  viewport.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch") {
+      return;
+    }
+    const rect = viewport.getBoundingClientRect();
+    if (e.clientX >= rect.right - 36) {
+      swipePointerId = e.pointerId;
+      swipeStartX = e.clientX;
+      swipeStartY = e.clientY;
+    }
+  });
+  viewport.addEventListener("pointerup", (e) => {
+    if (swipePointerId === e.pointerId) {
+      const dx = e.clientX - swipeStartX;
+      const dy = Math.abs(e.clientY - swipeStartY);
+      swipePointerId = null;
+      if (dx < -48 && dy < 60 && !drawerOpen) {
+        drawerOpen = true;
+        updateDrawerVisibility();
+      }
+    }
+  });
+
+  let drawerSwipeX = 0;
+  drawerEl.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch") {
+      drawerSwipeX = e.clientX;
+    }
+  });
+  drawerEl.addEventListener("pointerup", (e) => {
+    if (e.pointerType === "touch" && drawerOpen && window.innerWidth < 1024) {
+      if (e.clientX - drawerSwipeX > 56) {
+        drawerOpen = false;
+        updateDrawerVisibility();
+      }
+    }
+  });
 
   strikeBtn.addEventListener("click", triggerBasicStrike);
   skill1Btn.addEventListener("click", triggerPrimarySkill);
@@ -1136,6 +1206,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     if (sim.slot.stats.hp < prevHp) {
       const lost = prevHp - sim.slot.stats.hp;
       props.sfx.play("hurt");
+      pulseHaptic(22);
       fx.triggerShake(5, 0.2, reducedMotion);
       fx.addFloatingText(sim.playerX, sim.playerY - 0.6, `-${lost}`, "#fb7185", 1.1);
     }
