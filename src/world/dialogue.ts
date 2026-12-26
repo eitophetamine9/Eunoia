@@ -178,7 +178,7 @@ const HAZARD_LORE: Record<string, HazardLoreEntry> = {
   },
   hazard_molten_fissure: {
     title: "Molten Fissure",
-    description: "A jagged seam venting white-hot slag. Dwarven Trap Ward softens the burn, or you can attempt a Twist of Fate to seal the vent."
+    description: "A jagged seam venting white-hot slag. Dwarven Hazard Resistance softens the burn, or you can attempt a Fate Breach to seal the vent."
   },
   hazard_hex_miasma: {
     title: "Hex Miasma",
@@ -192,9 +192,9 @@ const HAZARD_LORE: Record<string, HazardLoreEntry> = {
 
 const CAMPFIRE_TIPS: string[] = [
   "Pause a moment between blows—your Stamina bar refills fastest when you are not swinging or dashing.",
-  "Slip behind an enemy or break their stance with your Primary Skill to mark them Exposed, awakening a d12 Devastating Critical.",
-  "You may bind up to two companions per journey. Speak with wanderers you meet in the wilds to offer an Ally Oath.",
-  "Press F near traps or visit a Shrine of Fate to attempt a Twist of Fate (d20 + d6) and clear every hazard in the clearing.",
+  "Slip behind an enemy or break their poise with your Primary Skill to mark them Exposed, priming your Crit Setup for a d12 True Crit.",
+  "You may bind up to two companions per campaign. Speak with wanderers you meet in the wilds to offer a Companion Contract.",
+  "Press F near hazards or visit a Shrine of Fate to attempt a Fate Breach (d20 + d6) and clear every hazard in the clearing.",
   "Follow the golden Sanctum compass at the top of the screen whenever you are ready to face a Realm Ruler."
 ];
 
@@ -349,7 +349,7 @@ export function buildInteractionDialogue(
             : [
                 {
                   id: "offer_oath",
-                  label: "Offer Ally Oath",
+                  label: "Offer Companion Contract",
                   hint: "Roll d20",
                   action: "interact_poi"
                 },
@@ -432,7 +432,7 @@ export function buildInteractionDialogue(
           choices: [
             {
               id: "disarm_hazard",
-              label: "Attempt Twist of Fate to disarm",
+              label: "Attempt Fate Breach to disarm",
               hint: "Roll d20 + d6",
               action: "fate_override"
             },
@@ -626,7 +626,7 @@ export function buildInteractionDialogue(
                     role: "Prophecy",
                     assetId: poi.assetId,
                     voice: "shrine",
-                    text: "Your Trap Ward strengthens this roll. A triumph disarms every hazard in the clearing and grants experience."
+                    text: "Your Hazard Resistance strengthens this roll. A triumph disarms every hazard in the clearing and grants EXP."
                   }
                 ]
               },

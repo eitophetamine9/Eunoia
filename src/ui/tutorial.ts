@@ -60,9 +60,9 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
       "Every ordinary blow obeys your strength, armor, and stance—never an unlucky miss. Victory belongs to reading enemy intent and spending stamina wisely.",
     points: [
       {
-        title: "Read enemy sight & windups",
-        body: "Foes only pursue once you cross their sight ring. When a glowing arc gathers around them, step clear or raise your guard before the blow lands.",
-        keyHint: "Watch the glow"
+        title: "Read aggro rings & telegraphs",
+        body: "Enemies only engage once you cross their aggro range. When an attack telegraph or AoE zone glows around them, step clear or brace your guard before it lands.",
+        keyHint: "Watch telegraphs"
       },
       {
         title: "Spend stamina deliberately",
@@ -76,7 +76,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
       },
       {
         title: "Claim the rear flank",
-        body: "Slipping behind a foe or breaking their stance marks them Exposed, unlocking your chance to unleash a devastating critical blow.",
+        body: "Slipping behind a foe or breaking their poise marks them Exposed, priming your Crit Setup to trigger a True Crit.",
         keyHint: "Flank & punish"
       }
     ],
@@ -92,18 +92,18 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
       "Ordinary strikes and footsteps stay strictly in your hands. Polyhedral dice awaken only at five dramatic crossroads where fortune itself weighs in:",
     points: [
       {
-        title: "Devastating Critical (d12)",
-        body: "Strike an Exposed or flanked enemy with enough Precision and a 12-sided die rolls to multiply your damage and stagger the target.",
+        title: "True Crit (d12)",
+        body: "Strike an Exposed or flanked enemy with enough Crit Setup and a d12 rolls to multiply your damage and stagger the target.",
         keyHint: "d12 · Flank"
       },
       {
-        title: "Ally Oath (d20)",
-        body: "Speak with a lone wanderer in the wilds and offer an oath. A 20-sided roll decides whether they swear to fight beside you for the whole journey.",
+        title: "Companion Contract (d20)",
+        body: "Speak with a wanderer in the wilds and offer a contract. A d20 roll decides whether they join you as a permanent companion for this campaign.",
         keyHint: "d20 · Speak [E]"
       },
       {
-        title: "Twist of Fate (d20 + d6)",
-        body: "Press F near deadly traps or visit a Shrine of Fate to disarm every hazard in the clearing—or risk a backlash if fortune turns.",
+        title: "Fate Breach (d20 + d6)",
+        body: "Press F near hazards or visit a Shrine of Fate to disarm every hazard in the clearing—aided by your Hazard Resistance.",
         keyHint: "d20 + d6 · [F]"
       },
       {

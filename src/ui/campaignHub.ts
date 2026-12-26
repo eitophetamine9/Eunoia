@@ -120,7 +120,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                           <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                             <h3 class="font-serif text-lg font-bold text-[#f3ecdd]">${escapeHtml(slot.campaignName)}</h3>
                             <span class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#c9963b]">${escapeHtml(slot.difficulty)}</span>
-                            <span class="font-mono text-[11px] text-[#726b5e]">World #${slot.seed}</span>
+                            <span class="font-mono text-[11px] text-[#726b5e]">Seed #${slot.seed}</span>
                           </div>
 
                           <div class="text-xs text-[#c8bfad]">
@@ -130,7 +130,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                           <div class="grid max-w-md grid-cols-2 gap-3 pt-0.5">
                             <div>
                               <div class="flex justify-between font-mono text-[10px] text-[#c98b8b]">
-                                <span>Health</span>
+                                <span>HP</span>
                                 <span>${slot.stats.hp}/${slot.stats.maxHp}</span>
                               </div>
                               <div class="mt-1 h-1 bg-[#1e1b18]">
@@ -139,7 +139,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                             </div>
                             <div>
                               <div class="flex justify-between font-mono text-[10px] text-[#d4b06a]">
-                                <span>Stamina</span>
+                                <span>ST</span>
                                 <span>${slot.stats.stamina}/${slot.stats.maxStamina}</span>
                               </div>
                               <div class="mt-1 h-1 bg-[#1e1b18]">
@@ -149,9 +149,9 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                           </div>
 
                           <div class="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-[#8d8577]">
-                            <span>Location (${slot.position.x}, ${slot.position.y})</span>
-                            <span>Allies ${slot.companions.length}/2</span>
-                            <span>Rulers Defeated ${slot.bossesDefeated.length}/4</span>
+                            <span>Pos (${slot.position.x}, ${slot.position.y})</span>
+                            <span>Companions ${slot.companions.length}/2</span>
+                            <span>Bosses ${slot.bossesDefeated.length}/4</span>
                             <span>Saved ${escapeHtml(formatTimestamp(slot.updatedAtMs))}</span>
                           </div>
                         </div>
@@ -248,10 +248,10 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                       <div class="flex flex-wrap items-center gap-2.5">
                         <span class="font-serif text-base font-bold text-[#ece3d1]">${escapeHtml(run.campaignName)}</span>
                         <span class="border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${sealStyle}">${escapeHtml(run.outcome)}</span>
-                        <span class="font-mono text-[11px] text-[#726b5e]">World #${run.seed}</span>
+                        <span class="font-mono text-[11px] text-[#726b5e]">Seed #${run.seed}</span>
                       </div>
                       <div class="mt-1 text-xs text-[#9e9687]">
-                        ${escapeHtml(raceAsset?.label ?? run.raceId)} &middot; ${escapeHtml(run.classLabel)} &middot; ${escapeHtml(run.difficulty)} &middot; Level ${run.finalLevel} &middot; Rulers ${run.bossesDefeated.length}/4
+                        ${escapeHtml(raceAsset?.label ?? run.raceId)} &middot; ${escapeHtml(run.classLabel)} &middot; ${escapeHtml(run.difficulty)} &middot; Level ${run.finalLevel} &middot; Bosses ${run.bossesDefeated.length}/4
                       </div>
                     </div>
                   </div>
@@ -278,9 +278,9 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
               </div>
               <div>
                 <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">Account milestones</p>
-                <h2 class="mt-1 font-serif text-2xl font-bold text-[#ece3d1]">Custom Class Forge</h2>
+                <h2 class="mt-1 font-serif text-2xl font-bold text-[#ece3d1]">Custom Class Builder</h2>
                 <p class="mt-1.5 max-w-xl text-xs leading-relaxed text-[#9e9687]">
-                  Defeat at least <strong class="text-[#ece3d1]">1 Realm Ruler</strong> or finish <strong class="text-[#ece3d1]">1 Journey</strong> on this account to permanently unlock the Custom Class Forge.
+                  Defeat at least <strong class="text-[#ece3d1]">1 Boss</strong> or complete <strong class="text-[#ece3d1]">1 Campaign Run</strong> on this account to permanently unlock the Custom Class Builder.
                 </p>
               </div>
             </div>
@@ -295,15 +295,15 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
 
           <div class="mt-5 grid grid-cols-3 gap-4">
             <div class="border border-[#24221e] bg-[#0a0a0d] p-3.5">
-              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Rulers defeated</div>
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Bosses defeated</div>
               <div class="mt-1 font-mono text-xl font-bold text-[#ece3d1]">${account.milestones.bossesDefeated.length} / 4</div>
             </div>
             <div class="border border-[#24221e] bg-[#0a0a0d] p-3.5">
-              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Journeys finished</div>
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Runs completed</div>
               <div class="mt-1 font-mono text-xl font-bold text-[#ece3d1]">${account.milestones.totalRunsCompleted}</div>
             </div>
             <div class="border border-[#24221e] bg-[#0a0a0d] p-3.5">
-              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Journeys begun</div>
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Runs attempted</div>
               <div class="mt-1 font-mono text-xl font-bold text-[#ece3d1]">${account.milestones.totalRunsAttempted}</div>
             </div>
           </div>
