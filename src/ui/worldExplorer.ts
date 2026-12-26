@@ -13,6 +13,13 @@ import type { CombatOracle, DiceRollOutcome, WorldGenerator } from "../wasm/brid
 import { expForNextLevel } from "../world/combatOracle.ts";
 import { WorldFxState } from "../world/fx.ts";
 import {
+  buildActionOutcomeDialogue,
+  buildBossAwakeningDialogue,
+  buildInteractionDialogue,
+  detectInteractionTarget,
+  formatInteractionPrompt
+} from "../world/dialogue.ts";
+import {
   BASIC_STRIKE_STAMINA,
   CHUNK_SIZE,
   DASH_STAMINA_COST,
@@ -23,6 +30,8 @@ import {
   WorldSimulation,
   worldToChunk
 } from "../world/engine.ts";
+import { DialogueBoxController } from "./dialogueBox.ts";
+import { openTutorialOverlay } from "./tutorial.ts";
 
 export interface WorldExplorerProps {
   account: AccountRecord;
@@ -256,7 +265,9 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     SKILL_POOL.find((s) => s.id === sim.tacticalSkillId)?.name ?? "Tactical Skill";
 
   let drawerOpen = window.innerWidth >= 1024;
-  let lastSavedLabel = "Synced";
+  let guideOpen = false;
+  let closeGuideOverlay: (() => void) | null = null;
+  let lastSavedLabel = "Saved";
   let lastAutoSaveMs = performance.now();
   let lastRenderedDiceMs = 0;
   let prevHp = sim.slot.stats.hp;
@@ -268,7 +279,8 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     compass: "",
     hp: "",
     st: "",
-    prompt: "__init__"
+    prompt: "__init__",
+    interactLabel: ""
   };
   let cameraX = sim.playerX * TILE_PX;
   let cameraY = sim.playerY * TILE_PX;
@@ -302,7 +314,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
               <span id="hud-level">${escapeHtml(getClassName(props.slot.classId, props.slot.customClass))} Lv ${sim.slot.level}</span>
               <span id="hud-coords" class="font-mono">(${Math.floor(sim.playerX)}, ${Math.floor(sim.playerY)})</span>
               <span id="hud-compass" class="font-mono text-[#c9963b]"></span>
-              <span class="hidden font-mono text-[#6f685c] sm:inline">Seed #${props.slot.seed}</span>
+              <span class="hidden font-mono text-[#6f685c] sm:inline">World #${props.slot.seed}</span>
             </div>
           </div>
         </div>
@@ -311,7 +323,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           <div class="flex items-center gap-2.5 text-[11px]">
             <div class="w-24 sm:w-28">
               <div class="flex justify-between font-mono text-[10px] text-[#d98a8a]">
-                <span>HP</span>
+                <span>Health</span>
                 <span id="hud-hp-text">${sim.slot.stats.hp}/${sim.slot.stats.maxHp}</span>
               </div>
               <div class="mt-0.5 h-1.5 border border-[#2d2020] bg-[#140e0e]">
@@ -320,7 +332,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
             </div>
             <div class="w-24 sm:w-28">
               <div class="flex justify-between font-mono text-[10px] text-[#d4b06a]">
-                <span>ST</span>
+                <span>Stamina</span>
                 <span id="hud-st-text">${sim.slot.stats.stamina}/${sim.slot.stats.maxStamina}</span>
               </div>
               <div class="mt-0.5 h-1.5 border border-[#2d281c] bg-[#14120c]">
@@ -344,12 +356,20 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           </button>
 
           <button
+            id="world-guide-btn"
+            type="button"
+            class="border border-[#c9963b]/60 bg-[#14110b] px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#f0cf88] transition hover:bg-[#c9963b] hover:text-[#08080a]"
+          >
+            Guide [H]
+          </button>
+
+          <button
             id="toggle-sfx-btn"
             type="button"
             aria-pressed="${!props.sfx.isMuted()}"
             class="border border-[#332e26] bg-[#0d0d10] px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#c8bfad] transition hover:border-[#c9963b]"
           >
-            ${props.sfx.isMuted() ? "SFX Off" : "SFX On"}
+            ${props.sfx.isMuted() ? "Sound Off" : "Sound On"}
           </button>
 
           <button
@@ -394,13 +414,19 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
             class="pointer-events-none absolute top-40 left-1/2 hidden -translate-x-1/2 border border-[#c9963b]/60 bg-[#0d0d10]/95 px-3.5 py-1.5 font-mono text-xs font-semibold text-[#f0cf88] shadow-lg"
           ></div>
 
+          <div
+            id="dialogue-box-host"
+            class="pointer-events-none absolute inset-x-3 bottom-24 z-30 hidden sm:inset-x-6 lg:bottom-16"
+          ></div>
+
           <div class="pointer-events-none absolute bottom-3 left-4 hidden border border-[#262420] bg-[#08080a]/85 px-3 py-1.5 font-mono text-[11px] text-[#8d8577] lg:block">
             <span class="text-[#ece3d1]">WASD</span> Move &middot;
             <span class="text-[#ece3d1]">Click/J</span> Strike &middot;
             <span class="text-[#ece3d1]">1/2</span> Skills &middot;
             <span class="text-[#ece3d1]">Space</span> Dash &middot;
-            <span class="text-[#ece3d1]">E</span> Interact &middot;
-            <span class="text-[#ece3d1]">F</span> Fate
+            <span class="text-[#ece3d1]">E</span> Speak / Inspect &middot;
+            <span class="text-[#ece3d1]">F</span> Fate &middot;
+            <span class="text-[#ece3d1]">H</span> Guide
           </div>
 
           <div class="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex items-end justify-between px-3 sm:px-4 lg:bottom-4">
@@ -453,7 +479,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
                 type="button"
                 class="border border-[#3d8b6e]/70 bg-[#0b1712]/95 px-2.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-[#9de3c6] shadow-lg transition hover:border-[#6ee7b7] active:scale-95 disabled:opacity-35"
               >
-                Interact [E]
+                Inspect [E]
               </button>
               <button
                 id="btn-fate"
@@ -484,15 +510,15 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           </div>
           <div class="space-y-1.5 border-b border-[#262420] bg-[#09090c] px-4 py-3 text-[11px] text-[#9e9687]">
             <div class="flex justify-between">
-              <span>EXP / Next Lv</span>
+              <span>Experience / Next Lv</span>
               <span id="drawer-exp" class="font-mono text-[#ece3d1]">${sim.slot.exp} / ${expForNextLevel(sim.slot.level)}</span>
             </div>
             <div class="flex justify-between">
-              <span>ATK / AR / CRIT</span>
+              <span>Strength / Defense / Precision</span>
               <span id="drawer-combat-stats" class="font-mono text-[#ece3d1]">${sim.slot.stats.attack} / ${sim.slot.stats.armor} / ${sim.slot.stats.critSetup}</span>
             </div>
             <div class="flex justify-between">
-              <span>Companions</span>
+              <span>Sworn Allies</span>
               <span id="drawer-companions" class="font-mono text-[#6ee7b7]">${sim.slot.companions.length} / 2</span>
             </div>
           </div>
@@ -521,6 +547,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   const stBarEl = container.querySelector<HTMLElement>("#hud-st-bar")!;
   const saveStatusEl = container.querySelector<HTMLElement>("#hud-save-status")!;
   const poiPromptEl = container.querySelector<HTMLElement>("#poi-prompt")!;
+  const dialogueHostEl = container.querySelector<HTMLElement>("#dialogue-box-host")!;
   const diceBannerEl = container.querySelector<HTMLElement>("#dice-banner")!;
   const strikeBtn = container.querySelector<HTMLButtonElement>("#btn-strike")!;
   const skill1Btn = container.querySelector<HTMLButtonElement>("#btn-skill-1")!;
@@ -576,7 +603,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     }
   };
 
-  const triggerInteract = (): void => {
+  const executeWorldInteraction = () => {
     const beforeHp = sim.slot.stats.hp;
     const beforeBoss = sim.activeBoss;
     const outcome = sim.interactNearestPoi();
@@ -595,9 +622,10 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       persistAutoSave();
     }
     syncLogDom();
+    return { outcome, awakenedBoss: !beforeBoss ? sim.activeBoss : null };
   };
 
-  const triggerFate = (): void => {
+  const triggerFate = () => {
     const res = sim.performFateOverride();
     if (res.triggered) {
       props.sfx.play("dice");
@@ -607,6 +635,57 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       persistAutoSave();
     }
     syncLogDom();
+    return res;
+  };
+
+  const dialogue = new DialogueBoxController({
+    host: dialogueHostEl,
+    sfx: props.sfx,
+    reducedMotion,
+    onVisibilityChange: (open) => {
+      if (open) {
+        keysDown.clear();
+      }
+    },
+    onAction: (choice, page) => {
+      if (choice.action === "interact_poi") {
+        const { outcome, awakenedBoss } = executeWorldInteraction();
+        if (awakenedBoss) {
+          return buildBossAwakeningDialogue(awakenedBoss);
+        }
+        return buildActionOutcomeDialogue(
+          page.speaker,
+          outcome.diceOutcome ? "Result of Fate" : "Outcome",
+          outcome.diceOutcome ? outcome.diceOutcome.dieAssetId : page.assetId,
+          page.voice,
+          outcome.message
+        );
+      }
+      if (choice.action === "fate_override") {
+        const res = triggerFate();
+        const message = res.outcome
+          ? res.outcome.summary
+          : "The ground settles; no active traps remain within reach.";
+        return buildActionOutcomeDialogue(
+          page.speaker,
+          "Twist of Fate",
+          res.outcome ? res.outcome.dieAssetId : page.assetId,
+          "shrine",
+          message
+        );
+      }
+      return null;
+    }
+  });
+
+  const triggerInteract = (): void => {
+    if (dialogue.isOpen()) {
+      return;
+    }
+    const target = detectInteractionTarget(sim);
+    const script = buildInteractionDialogue(sim, target);
+    props.sfx.play("uiSelect");
+    dialogue.openScript(script);
   };
 
   const triggerBasicStrike = (): void => {
@@ -665,8 +744,35 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
 
+  const openGuide = (): void => {
+    if (guideOpen) {
+      return;
+    }
+    guideOpen = true;
+    keysDown.clear();
+    closeGuideOverlay = openTutorialOverlay(() => {
+      guideOpen = false;
+      closeGuideOverlay = null;
+    });
+  };
+
   const onKeyDown = (e: KeyboardEvent): void => {
     const code = e.code;
+    if (code === "KeyH" || (code === "Slash" && e.shiftKey)) {
+      e.preventDefault();
+      if (guideOpen) {
+        closeGuideOverlay?.();
+      } else {
+        openGuide();
+      }
+      return;
+    }
+    if (guideOpen) {
+      return;
+    }
+    if (dialogue.handleKeyDown(e)) {
+      return;
+    }
     if (
       code === "KeyW" ||
       code === "KeyA" ||
@@ -708,6 +814,9 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   };
 
   canvas.addEventListener("pointerdown", (e) => {
+    if (guideOpen || dialogue.isOpen()) {
+      return;
+    }
     if (e.pointerType === "mouse" && e.button === 0) {
       const rect = canvas.getBoundingClientRect();
       const clickX = e.clientX - rect.left - rect.width / 2 + cameraX;
@@ -779,9 +888,11 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   const sfxBtn = container.querySelector<HTMLButtonElement>("#toggle-sfx-btn");
   sfxBtn?.addEventListener("click", () => {
     const muted = props.sfx.toggleMute();
-    sfxBtn.textContent = muted ? "SFX Off" : "SFX On";
+    sfxBtn.textContent = muted ? "Sound Off" : "Sound On";
     sfxBtn.setAttribute("aria-pressed", String(!muted));
   });
+
+  container.querySelector("#world-guide-btn")?.addEventListener("click", openGuide);
 
   container.querySelector("#toggle-drawer-btn")?.addEventListener("click", () => {
     drawerOpen = !drawerOpen;
@@ -794,6 +905,8 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
   const cleanup = (): void => {
     cancelAnimationFrame(rafId);
+    closeGuideOverlay?.();
+    dialogue.destroy();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("resize", resizeCanvas);
@@ -878,7 +991,8 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     if (keysDown.has("KeyD") || keysDown.has("ArrowRight")) inputX += 1;
 
     const prevLogLen = sim.eventLog.length;
-    const biomeChanged = sim.step(inputX, inputY, dtSec);
+    const isPaused = guideOpen || dialogue.isOpen();
+    const biomeChanged = isPaused ? false : sim.step(inputX, inputY, dtSec);
     if (sim.slot.stats.hp < prevHp) {
       const lost = prevHp - sim.slot.stats.hp;
       props.sfx.play("hurt");
@@ -1296,21 +1410,20 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     dashBtn.disabled = sim.dashCooldown > 0 || sim.staminaFloat < DASH_STAMINA_COST;
     dashBtn.textContent = sim.dashCooldown > 0 ? `Dash ${sim.dashCooldown.toFixed(1)}s` : "Dash";
 
-    const nearbyComp = sim.findNearestWanderingCompanion();
-    const nearbyPoi = sim.findNearestPoi();
-    const promptLabel = nearbyComp
-      ? `[E] Companion Contract (d20): ${nearbyComp.name}`
-      : nearbyPoi
-        ? `[E] ${nearbyPoi.poi.label}${nearbyPoi.visited ? " (Claimed)" : ""}`
-        : "";
+    const interactionTarget = detectInteractionTarget(sim);
+    const promptInfo = formatInteractionPrompt(interactionTarget);
+    const promptLabel = dialogue.isOpen() ? "" : promptInfo.banner;
+    interactBtn.disabled = dialogue.isOpen() || sim.runEnded !== null;
+    if (hudCache.interactLabel !== promptInfo.buttonLabel) {
+      hudCache.interactLabel = promptInfo.buttonLabel;
+      interactBtn.textContent = promptInfo.buttonLabel;
+    }
     if (hudCache.prompt !== promptLabel) {
       hudCache.prompt = promptLabel;
       if (promptLabel) {
-        interactBtn.disabled = false;
         poiPromptEl.textContent = promptLabel;
         poiPromptEl.classList.remove("hidden");
       } else {
-        interactBtn.disabled = true;
         poiPromptEl.classList.add("hidden");
       }
     }

@@ -8,6 +8,7 @@ import type { WorldGenerator } from "../wasm/bridge.ts";
 import { CHUNK_SIZE } from "../world/engine.ts";
 import { PLAYABLE_RACES } from "./races.ts";
 import { BIOME_SCENES } from "./scenes.ts";
+import { renderTutorialInteractiveBody, wireTutorialContainer } from "./tutorial.ts";
 
 export interface LandingPageProps {
   wasmStatus: string;
@@ -89,14 +90,14 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
 
     const statBars = baseStats
       ? [
-          { label: "Vitality (HP)", value: baseStats.maxHp, max: 160 },
-          { label: "Endurance (Stamina)", value: baseStats.maxStamina, max: 120 },
-          { label: "Armor", value: baseStats.armor, max: 22 },
-          { label: "Attack", value: baseStats.attack, max: 24 },
+          { label: "Health", value: baseStats.maxHp, max: 160 },
+          { label: "Stamina", value: baseStats.maxStamina, max: 120 },
+          { label: "Defense", value: baseStats.armor, max: 22 },
+          { label: "Strength", value: baseStats.attack, max: 24 },
           { label: "Agility", value: baseStats.agility, max: 22 },
-          { label: "Perception", value: baseStats.perception, max: 22 },
-          { label: "Crit Setup", value: baseStats.critSetup, max: 22 },
-          { label: "Hazard Ward", value: baseStats.hazardResist, max: 50 }
+          { label: "Sight", value: baseStats.perception, max: 22 },
+          { label: "Precision", value: baseStats.critSetup, max: 22 },
+          { label: "Trap Ward", value: baseStats.hazardResist, max: 50 }
         ]
       : [];
 
@@ -180,8 +181,8 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
         <div class="mt-5 flex items-start gap-3 border-l-2 border-[#9f2c2c] bg-[#180d0e] px-3.5 py-3 text-xs leading-relaxed text-[#e5c2c2]">
           ${warningSvg}
           <p>
-            <strong class="uppercase tracking-wider text-[#f39c9c]">No email, no recovery.</strong>
-            Accounts use Username + Password only. Lost credentials are permanently unrecoverable.
+            <strong class="uppercase tracking-wider text-[#f39c9c]">No email, no password reset.</strong>
+            Accounts use only a username and password. If lost, they cannot be recovered.
           </p>
         </div>
 
@@ -248,7 +249,7 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
                 class="mt-0.5 h-4 w-4 border-[#3a342a] bg-[#08080a] accent-[#c9963b]"
               />
               <span>
-                I understand credentials are hashed locally with no email or reset flow and cannot be recovered if lost.
+                I understand my account is saved only in this browser with no email or reset option, and cannot be recovered if lost.
               </span>
             </label>`
               : ""
@@ -265,19 +266,19 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             ${props.wasmReady ? "" : "disabled"}
             class="w-full border border-[#d9a441] bg-[#c9963b] px-4 py-3 text-xs font-bold uppercase tracking-[0.2em] text-[#09090b] transition hover:-translate-y-0.5 hover:bg-[#d8a74c] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            ${activeTab === "signin" ? "Enter campaign archive" : "Seal local account"}
+            ${activeTab === "signin" ? "Enter your journeys" : "Create local account"}
           </button>
 
           <div class="flex items-center justify-between pt-1 text-[11px] text-[#726b5e]">
-            <span>Salted SHA-256 WASM hash</span>
-            <span>${props.localAccountCount} local ${props.localAccountCount === 1 ? "account" : "accounts"}</span>
+            <span>Secured locally in this browser</span>
+            <span>${props.localAccountCount} saved ${props.localAccountCount === 1 ? "account" : "accounts"}</span>
           </div>
         </form>
 
         <div class="mt-6 border-t border-[#262420] pt-5">
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#c9963b]">Local dev account</div>
+              <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#c9963b]">Quick demo account</div>
               <div class="mt-0.5 font-mono text-xs text-[#a8a090]">${escapeHtml(DEV_ACCOUNT_USERNAME)} / ${escapeHtml(DEV_ACCOUNT_PASSWORD)}</div>
             </div>
             <button
@@ -286,7 +287,7 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
               ${props.wasmReady ? "" : "disabled"}
               class="shrink-0 border border-[#4a4133] bg-[#141311] px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[#e5dcc8] transition hover:border-[#c9963b] hover:text-[#f4d084] disabled:opacity-45"
             >
-              Use dev account
+              Try demo account
             </button>
           </div>
         </div>
@@ -568,9 +569,10 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             </a>
             <nav class="hidden items-center gap-7 text-xs font-medium uppercase tracking-[0.16em] text-[#a8a090] md:flex" aria-label="Primary">
               <a href="#world-preview" class="transition hover:text-[#ece3d1]">World</a>
-              <a href="#sovereigns" class="transition hover:text-[#ece3d1]">Sovereigns</a>
-              <a href="#lineages" class="transition hover:text-[#ece3d1]">Lineages</a>
-              <a href="#archive-gate" class="transition hover:text-[#ece3d1]">Archive</a>
+              <a href="#how-to-play" class="transition hover:text-[#ece3d1]">How to Play</a>
+              <a href="#sovereigns" class="transition hover:text-[#ece3d1]">Rulers</a>
+              <a href="#lineages" class="transition hover:text-[#ece3d1]">Peoples</a>
+              <a href="#archive-gate" class="transition hover:text-[#ece3d1]">Sign In</a>
             </nav>
             <div class="flex items-center gap-3">
               <span
@@ -583,7 +585,7 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
                 href="#archive-gate"
                 class="border border-[#c9963b]/70 bg-[#c9963b]/15 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#f0cf88] transition hover:bg-[#c9963b] hover:text-[#08080a]"
               >
-                Enter archive
+                Play now
               </a>
             </div>
           </div>
@@ -609,7 +611,7 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             <div class="relative z-10 mx-auto w-full max-w-6xl px-5 sm:px-8">
               <div class="max-w-3xl space-y-6">
                 <p class="font-mono text-xs uppercase tracking-[0.28em] text-[#c9963b]">
-                  Rust WebAssembly Open-Exploration Roguelike
+                  Real-Time Open-Exploration Dark Fantasy Adventure
                 </p>
                 <h1 id="hero-title" class="font-serif text-5xl font-bold tracking-[0.14em] text-[#f3ecdd] sm:text-7xl lg:text-8xl">
                   EUNIOA
@@ -618,20 +620,20 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
                   Where strategy is iron and chance is reserved for prophecy.
                 </p>
                 <p class="max-w-xl text-sm leading-relaxed text-[#a8a090]">
-                  Real-time exploration across four fractured biomes. Deterministic combat, stamina, and positioning. Five simultaneous campaign slots per local account.
+                  Roam freely across four shadowed realms at a calm, tactical pace. Fight with measured stamina and positioning, speak with wanderers, and keep up to five journeys active at once.
                 </p>
                 <div class="flex flex-wrap items-center gap-4 pt-2">
                   <a
                     href="#archive-gate"
                     class="border border-[#d9a441] bg-[#c9963b] px-6 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-[#08080a] transition hover:-translate-y-0.5 hover:bg-[#d8a74c] active:translate-y-0"
                   >
-                    Enter the archive
+                    Begin your journey
                   </a>
                   <a
-                    href="#world-preview"
+                    href="#how-to-play"
                     class="border border-[#4a4439] bg-[#08080a]/70 px-6 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-[#e5dcc8] transition hover:-translate-y-0.5 hover:border-[#c9963b] hover:text-[#f0cf88]"
                   >
-                    Explore the world
+                    How to play
                   </a>
                 </div>
               </div>
@@ -642,7 +644,7 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             <div class="mx-auto max-w-6xl px-5 sm:px-8">
               <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Live engine preview</p>
+                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Living realms</p>
                   <h2 id="world-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
                     Deliberate steel, measured fate
                   </h2>
@@ -674,23 +676,23 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
 
                 <div class="space-y-6 lg:col-span-5">
                   <div class="border-l border-[#3a342a] pl-5">
-                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">01 / Real-time exploration</div>
+                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">01 / Free exploration</div>
                     <p class="mt-1.5 text-sm leading-relaxed text-[#a8a090]">
-                      Move freely across seeded 16x16 biome chunks with WASD or a mobile virtual joystick. Read enemy aggro rings and manage stamina before committing to a blow.
+                      Wander freely across uncharted realms with WASD or a mobile thumb stick. Watch enemy sight rings, inspect landmarks, and rest by campfires.
                     </p>
                   </div>
 
                   <div class="border-l border-[#3a342a] pl-5">
-                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">02 / Deterministic combat</div>
+                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">02 / Skill-driven combat</div>
                     <p class="mt-1.5 text-sm leading-relaxed text-[#a8a090]">
-                      Standard strikes, guards, armor mitigation, and cooldowns obey your stats and positioning with zero random miss rolls.
+                      Ordinary strikes, guards, and dodges follow your hero's strength, defense, and timing—never an unlucky miss roll.
                     </p>
                   </div>
 
                   <div class="border-l border-[#3a342a] pl-5">
-                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">03 / Five triggers of fate</div>
+                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">03 / Five moments of fate</div>
                     <p class="mt-1.5 text-sm leading-relaxed text-[#a8a090]">
-                      Dice intervene only on True Crits, Companion Contracts, Fate Breaches, Relic Awakenings, and Death's Door.
+                      Polyhedral dice awaken only on Devastating Criticals, Ally Oaths, Twists of Fate, Ancient Relics, and your Last Stand.
                     </p>
                     <div class="mt-4 flex flex-wrap items-center gap-3">
                       ${diceAssets
@@ -709,11 +711,29 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             </div>
           </section>
 
+          <section id="how-to-play" class="border-t border-[#1e1c18] bg-[#0c0c0f] py-20 sm:py-28" aria-labelledby="tutorial-heading">
+            <div class="mx-auto max-w-6xl px-5 sm:px-8">
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Traveler's Field Guide</p>
+                  <h2 id="tutorial-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
+                    How Eunioa plays
+                  </h2>
+                </div>
+                <p class="text-xs text-[#8d8577]">Four short chapters—also available anytime inside the game.</p>
+              </div>
+
+              <div id="landing-tutorial-host" class="mt-10 border border-[#2d2a24] bg-[#0d0d10] p-5 sm:p-8">
+                ${renderTutorialInteractiveBody(0)}
+              </div>
+            </div>
+          </section>
+
           <section id="sovereigns" class="border-t border-[#1e1c18] bg-[#08080a] py-20 sm:py-28" aria-labelledby="sovereigns-heading">
             <div class="mx-auto max-w-6xl px-5 sm:px-8">
               <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Four fractured realms</p>
               <h2 id="sovereigns-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
-                The four calamities
+                The four realm rulers
               </h2>
 
               <div class="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -760,12 +780,12 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             <div class="mx-auto max-w-6xl px-5 sm:px-8">
               <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Playable bloodlines</p>
+                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Playable peoples</p>
                   <h2 id="lineages-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
-                    Four lineages, four starter classes
+                    Four peoples, four starter classes
                   </h2>
                 </div>
-                <p class="text-xs text-[#8d8577]">Unlock the Custom Class Builder by felling a Calamity.</p>
+                <p class="text-xs text-[#8d8577]">Unlock the Custom Class Forge by defeating any Realm Ruler.</p>
               </div>
 
               <div class="mt-8 flex flex-wrap gap-6 border-b border-[#262420]" role="tablist" aria-label="Playable races">
@@ -796,12 +816,12 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
           <section id="archive-gate" class="border-t border-[#1e1c18] bg-[#08080a] py-20 sm:py-28" aria-labelledby="archive-heading">
             <div class="mx-auto max-w-6xl px-5 sm:px-8">
               <div class="mx-auto max-w-xl text-center">
-                <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Local campaign archive</p>
+                <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Your saved journeys</p>
                 <h2 id="archive-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
-                  The archive gate
+                  Enter the archive
                 </h2>
                 <p class="mt-3 text-sm text-[#9e9687]">
-                  Maintain up to five active campaigns per account. Progress, companions, and unlocked milestones persist locally in this browser.
+                  Keep up to five active journeys per account. Your heroes, companions, and unlocked classes stay saved right in this browser.
                 </p>
               </div>
 
@@ -841,6 +861,10 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
 
     wireLineageHandlers();
     wireAuthHandlers();
+    const tutorialHost = container.querySelector<HTMLElement>("#landing-tutorial-host");
+    if (tutorialHost) {
+      wireTutorialContainer(tutorialHost, 0);
+    }
     startCanvasLoops();
   };
 

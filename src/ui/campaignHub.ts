@@ -11,6 +11,7 @@ import { escapeHtml } from "../utils/sanitize.ts";
 import type { BuildCalculator } from "../wasm/bridge.ts";
 import { mountCampaignCreator } from "./campaignCreator.ts";
 import { BIOME_SCENES, getBiomeScene } from "./scenes.ts";
+import { openTutorialOverlay } from "./tutorial.ts";
 
 export interface CampaignHubProps {
   account: AccountRecord;
@@ -52,15 +53,15 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
       <div class="space-y-6">
         <div class="flex flex-col gap-4 border-b border-[#262420] pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">Active ledgers</p>
+            <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">Active journeys</p>
             <h2 class="mt-1 font-serif text-2xl font-bold text-[#ece3d1]">
               Campaign slots (${slotsUsed} / ${MAX_ACTIVE_CAMPAIGNS})
             </h2>
             <p class="mt-1 text-xs text-[#9e9687]">
               ${
                 isFull
-                  ? "All five slots are occupied. Abandon or delete a ledger to forge a new expedition."
-                  : "Resume an ongoing run or forge a new seeded world in any vacant slot."
+                  ? "All five slots are in use. Retire or remove a journey to begin a new one."
+                  : "Continue an ongoing journey or begin a fresh adventure in any open slot."
               }
             </p>
           </div>
@@ -70,7 +71,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
             ${isFull ? "disabled" : ""}
             class="shrink-0 border border-[#d9a441] bg-[#c9963b] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.18em] text-[#08080a] transition hover:-translate-y-0.5 hover:bg-[#d8a74c] active:translate-y-0 disabled:cursor-not-allowed disabled:border-[#262420] disabled:bg-[#141311] disabled:text-[#665f54]"
           >
-            ${isFull ? "Slots full (5/5)" : "Forge new campaign"}
+            ${isFull ? "Slots full (5/5)" : "New campaign"}
           </button>
         </div>
 
@@ -119,7 +120,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                           <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                             <h3 class="font-serif text-lg font-bold text-[#f3ecdd]">${escapeHtml(slot.campaignName)}</h3>
                             <span class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#c9963b]">${escapeHtml(slot.difficulty)}</span>
-                            <span class="font-mono text-[11px] text-[#726b5e]">Seed #${slot.seed}</span>
+                            <span class="font-mono text-[11px] text-[#726b5e]">World #${slot.seed}</span>
                           </div>
 
                           <div class="text-xs text-[#c8bfad]">
@@ -129,7 +130,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                           <div class="grid max-w-md grid-cols-2 gap-3 pt-0.5">
                             <div>
                               <div class="flex justify-between font-mono text-[10px] text-[#c98b8b]">
-                                <span>HP</span>
+                                <span>Health</span>
                                 <span>${slot.stats.hp}/${slot.stats.maxHp}</span>
                               </div>
                               <div class="mt-1 h-1 bg-[#1e1b18]">
@@ -138,7 +139,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                             </div>
                             <div>
                               <div class="flex justify-between font-mono text-[10px] text-[#d4b06a]">
-                                <span>ST</span>
+                                <span>Stamina</span>
                                 <span>${slot.stats.stamina}/${slot.stats.maxStamina}</span>
                               </div>
                               <div class="mt-1 h-1 bg-[#1e1b18]">
@@ -148,9 +149,9 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                           </div>
 
                           <div class="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-[#8d8577]">
-                            <span>Pos (${slot.position.x}, ${slot.position.y})</span>
-                            <span>Companions ${slot.companions.length}/2</span>
-                            <span>Calamities ${slot.bossesDefeated.length}/4</span>
+                            <span>Location (${slot.position.x}, ${slot.position.y})</span>
+                            <span>Allies ${slot.companions.length}/2</span>
+                            <span>Rulers Defeated ${slot.bossesDefeated.length}/4</span>
                             <span>Saved ${escapeHtml(formatTimestamp(slot.updatedAtMs))}</span>
                           </div>
                         </div>
@@ -191,13 +192,13 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
             .map(
               (_, i) => `
               <div class="flex items-center justify-between border border-dashed border-[#262420] bg-[#0a0a0d] px-5 py-4 text-xs text-[#6f685c]">
-                <span class="font-mono uppercase tracking-[0.18em]">Vacant slot ${slotsUsed + i + 1} of ${MAX_ACTIVE_CAMPAIGNS}</span>
+                <span class="font-mono uppercase tracking-[0.18em]">Open slot ${slotsUsed + i + 1} of ${MAX_ACTIVE_CAMPAIGNS}</span>
                 <button
                   type="button"
                   data-open-create="true"
                   class="font-semibold uppercase tracking-[0.16em] text-[#c9963b] transition hover:text-[#f0cf88]"
                 >
-                  + Forge expedition
+                  + Begin journey
                 </button>
               </div>`
             )
@@ -223,8 +224,8 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
     return `
       <div class="space-y-5">
         <div class="border-b border-[#262420] pb-4">
-          <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">Read-only chronicle</p>
-          <h2 class="mt-1 font-serif text-2xl font-bold text-[#ece3d1]">Past expeditions (${account.runHistory.length})</h2>
+          <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">Completed journeys</p>
+          <h2 class="mt-1 font-serif text-2xl font-bold text-[#ece3d1]">Past chronicles (${account.runHistory.length})</h2>
         </div>
 
         <div class="divide-y divide-[#22201c] border border-[#262420] bg-[#0d0d10]">
@@ -247,14 +248,14 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                       <div class="flex flex-wrap items-center gap-2.5">
                         <span class="font-serif text-base font-bold text-[#ece3d1]">${escapeHtml(run.campaignName)}</span>
                         <span class="border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${sealStyle}">${escapeHtml(run.outcome)}</span>
-                        <span class="font-mono text-[11px] text-[#726b5e]">Seed #${run.seed}</span>
+                        <span class="font-mono text-[11px] text-[#726b5e]">World #${run.seed}</span>
                       </div>
                       <div class="mt-1 text-xs text-[#9e9687]">
-                        ${escapeHtml(raceAsset?.label ?? run.raceId)} &middot; ${escapeHtml(run.classLabel)} &middot; ${escapeHtml(run.difficulty)} &middot; Level ${run.finalLevel} &middot; Calamities ${run.bossesDefeated.length}/4
+                        ${escapeHtml(raceAsset?.label ?? run.raceId)} &middot; ${escapeHtml(run.classLabel)} &middot; ${escapeHtml(run.difficulty)} &middot; Level ${run.finalLevel} &middot; Rulers ${run.bossesDefeated.length}/4
                       </div>
                     </div>
                   </div>
-                  <div class="font-mono text-[11px] text-[#726b5e]">Sealed ${escapeHtml(formatTimestamp(run.endedAtMs))}</div>
+                  <div class="font-mono text-[11px] text-[#726b5e]">Recorded ${escapeHtml(formatTimestamp(run.endedAtMs))}</div>
                 </article>`;
             })
             .join("")}
@@ -276,10 +277,10 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                 ${crownAsset ? renderPlaceholderSvg(crownAsset, 36) : ""}
               </div>
               <div>
-                <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">Account progression</p>
-                <h2 class="mt-1 font-serif text-2xl font-bold text-[#ece3d1]">Custom class milestone</h2>
+                <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#c9963b]">Account milestones</p>
+                <h2 class="mt-1 font-serif text-2xl font-bold text-[#ece3d1]">Custom Class Forge</h2>
                 <p class="mt-1.5 max-w-xl text-xs leading-relaxed text-[#9e9687]">
-                  Defeat at least <strong class="text-[#ece3d1]">1 Calamity Boss</strong> or complete <strong class="text-[#ece3d1]">1 Campaign Run</strong> on this account to permanently unlock the Custom Class Builder.
+                  Defeat at least <strong class="text-[#ece3d1]">1 Realm Ruler</strong> or finish <strong class="text-[#ece3d1]">1 Journey</strong> on this account to permanently unlock the Custom Class Forge.
                 </p>
               </div>
             </div>
@@ -294,15 +295,15 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
 
           <div class="mt-5 grid grid-cols-3 gap-4">
             <div class="border border-[#24221e] bg-[#0a0a0d] p-3.5">
-              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Calamities slain</div>
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Rulers defeated</div>
               <div class="mt-1 font-mono text-xl font-bold text-[#ece3d1]">${account.milestones.bossesDefeated.length} / 4</div>
             </div>
             <div class="border border-[#24221e] bg-[#0a0a0d] p-3.5">
-              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Runs completed</div>
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Journeys finished</div>
               <div class="mt-1 font-mono text-xl font-bold text-[#ece3d1]">${account.milestones.totalRunsCompleted}</div>
             </div>
             <div class="border border-[#24221e] bg-[#0a0a0d] p-3.5">
-              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Runs attempted</div>
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Journeys begun</div>
               <div class="mt-1 font-mono text-xl font-bold text-[#ece3d1]">${account.milestones.totalRunsAttempted}</div>
             </div>
           </div>
@@ -345,10 +346,10 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
         <section class="border border-[#4a3e28] bg-[#12100c] p-6">
           <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c9963b]">Debug override</p>
-              <h3 class="mt-1 font-serif text-lg font-bold text-[#ece3d1]">Developer Custom Class toggle</h3>
+              <p class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c9963b]">Early access option</p>
+              <h3 class="mt-1 font-serif text-lg font-bold text-[#ece3d1]">Unlock Custom Class early</h3>
               <p class="mt-1 text-xs text-[#9e9687]">
-                Override the milestone lock on this account to inspect and test the 10-point Custom Class Builder immediately.
+                Skip the milestone requirement on this account so you can try the 10-point Custom Class Forge right away.
               </p>
             </div>
             <label class="inline-flex shrink-0 cursor-pointer items-center gap-3 border border-[#3a342a] bg-[#08080a] px-4 py-2.5">
@@ -391,12 +392,12 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                   <span class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">Campaign Archive</span>
                 </div>
                 <div class="mt-1.5 flex flex-wrap items-center gap-x-3 text-xs text-[#9e9687]">
-                  <span>Oathbearer <strong class="text-[#ece3d1]">${escapeHtml(account.username)}</strong></span>
+                  <span>Traveler <strong class="text-[#ece3d1]">${escapeHtml(account.username)}</strong></span>
                   <span class="font-mono text-[11px] text-[#726b5e]">${escapeHtml(props.wasmStatus)}</span>
                 </div>
               </div>
 
-              <div class="flex items-center gap-4">
+              <div class="flex items-center gap-3">
                 <div class="hidden items-center gap-1.5 sm:flex" aria-label="Active campaign slots used">
                   ${Array.from({ length: MAX_ACTIVE_CAMPAIGNS })
                     .map(
@@ -410,6 +411,14 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
                     .join("")}
                   <span class="ml-1.5 font-mono text-[11px] text-[#a8a090]">${account.activeCampaigns.length}/${MAX_ACTIVE_CAMPAIGNS}</span>
                 </div>
+
+                <button
+                  id="hub-guide-btn"
+                  type="button"
+                  class="border border-[#c9963b]/60 bg-[#14110b] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#f0cf88] transition hover:bg-[#c9963b] hover:text-[#08080a]"
+                >
+                  How to play
+                </button>
 
                 <button
                   id="hub-sign-out-btn"
@@ -494,6 +503,9 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
     `;
 
     container.querySelector("#hub-sign-out-btn")?.addEventListener("click", props.onSignOut);
+    container.querySelector("#hub-guide-btn")?.addEventListener("click", () => {
+      openTutorialOverlay();
+    });
 
     container.querySelectorAll<HTMLButtonElement>("[data-hub-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {

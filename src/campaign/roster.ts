@@ -43,32 +43,32 @@ export const STARTER_CLASSES: StarterClassOption[] = [
   {
     id: "class_warden",
     name: "Warden",
-    role: "Armored Vanguard",
-    summary: "High vitality and iron guard built to anchor aggro and weather hazard zones.",
+    role: "Shielded Vanguard",
+    summary: "High health and steadfast defense built to hold the line and endure dangerous ground.",
     primarySkill: "stagger_cleave",
     tacticalSkill: "shield_guard"
   },
   {
     id: "class_ranger",
     name: "Ranger",
-    role: "Precision Skirmisher",
-    summary: "Wide perception and disciplined stamina recovery for kiting and mid-range volleys.",
+    role: "Keen-Eyed Scout",
+    summary: "Far sight and brisk stamina recovery for careful footwork and piercing long-range shots.",
     primarySkill: "piercing_shot",
     tacticalSkill: "evasive_step"
   },
   {
     id: "class_arcanist",
     name: "Arcanist",
-    role: "Zone Controller",
-    summary: "Deliberate arcane strikes and protective wards that punish telegraphed boss windows.",
+    role: "Spellweaver",
+    summary: "Focused arcane lances and protective wards that punish enemies when they pause to strike.",
     primarySkill: "void_lance",
     tacticalSkill: "stasis_ward"
   },
   {
     id: "class_shadowblade",
     name: "Shadowblade",
-    role: "Flank Assassin",
-    summary: "Excels at repositioning behind exposed foes to trigger high-impact True Crits.",
+    role: "Shadow Duelist",
+    summary: "Built to slip behind off-balance foes and unleash devastating critical strikes.",
     primarySkill: "expose_vein",
     tacticalSkill: "shadow_feint"
   }
@@ -79,49 +79,49 @@ export const SKILL_POOL: SkillOption[] = [
     id: "stagger_cleave",
     name: "Stagger Cleave",
     slot: "primary",
-    description: "Heavy frontal arc that disrupts enemy poise."
+    description: "Heavy sweeping blow that staggers enemies and breaks their stance."
   },
   {
     id: "piercing_shot",
     name: "Piercing Shot",
     slot: "primary",
-    description: "Long-range bolt ignoring partial armor."
+    description: "Long-range arrow that cuts cleanly through enemy defense."
   },
   {
     id: "void_lance",
     name: "Void Lance",
     slot: "primary",
-    description: "Focused arcane beam punishing stationary targets."
+    description: "Focused beam of dark starlight that punishes slow or halted foes."
   },
   {
     id: "expose_vein",
     name: "Expose Vein",
     slot: "primary",
-    description: "Flanking strike that primes True Crit thresholds."
+    description: "Swift flanking cut that opens foes to devastating critical strikes."
   },
   {
     id: "shield_guard",
     name: "Shield Guard",
     slot: "tactical",
-    description: "Brace to halve incoming damage and resist knockback."
+    description: "Raise your shield to halve incoming blows and stand firm against knockback."
   },
   {
     id: "evasive_step",
     name: "Evasive Step",
     slot: "tactical",
-    description: "Low-stamina sidestep out of AoE telegraphs."
+    description: "Light-footed sidestep out of danger at modest stamina cost."
   },
   {
     id: "stasis_ward",
     name: "Stasis Ward",
     slot: "tactical",
-    description: "Brief runic barrier dampening hazard damage."
+    description: "Brief glowing ward that softens traps and cursed ground."
   },
   {
     id: "shadow_feint",
     name: "Shadow Feint",
     slot: "tactical",
-    description: "Slip past aggro cones to claim a rear flank angle."
+    description: "Slip unseen past a foe's gaze to strike from behind."
   }
 ];
 
@@ -156,17 +156,17 @@ export const DIFFICULTY_OPTIONS: DifficultyOption[] = [
   {
     id: "wanderer",
     name: "Wanderer",
-    summary: "Standard enemy scaling and forgiving shrine frequency."
+    summary: "Balanced challenge with welcoming shrines and steady pacing."
   },
   {
     id: "oathsworn",
     name: "Oathsworn",
-    summary: "Intended deliberate challenge with sharper aggro & enemy scaling."
+    summary: "Measured peril with keener foes and sharper tests of timing."
   },
   {
     id: "calamity",
     name: "Calamity",
-    summary: "Relentless elite spawns, harsher hazards, and peak boss pressure."
+    summary: "Fierce guardians, harsher traps, and relentless Realm Rulers."
   }
 ];
 
