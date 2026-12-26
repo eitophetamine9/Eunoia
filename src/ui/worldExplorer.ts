@@ -23,6 +23,7 @@ import {
   WorldSimulation,
   worldToChunk
 } from "../world/engine.ts";
+import { openTutorialOverlay } from "./tutorial.ts";
 
 export interface WorldExplorerProps {
   account: AccountRecord;
@@ -256,7 +257,9 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     SKILL_POOL.find((s) => s.id === sim.tacticalSkillId)?.name ?? "Tactical Skill";
 
   let drawerOpen = window.innerWidth >= 1024;
-  let lastSavedLabel = "Synced";
+  let guideOpen = false;
+  let closeGuideOverlay: (() => void) | null = null;
+  let lastSavedLabel = "Saved";
   let lastAutoSaveMs = performance.now();
   let lastRenderedDiceMs = 0;
   let prevHp = sim.slot.stats.hp;
@@ -302,7 +305,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
               <span id="hud-level">${escapeHtml(getClassName(props.slot.classId, props.slot.customClass))} Lv ${sim.slot.level}</span>
               <span id="hud-coords" class="font-mono">(${Math.floor(sim.playerX)}, ${Math.floor(sim.playerY)})</span>
               <span id="hud-compass" class="font-mono text-[#c9963b]"></span>
-              <span class="hidden font-mono text-[#6f685c] sm:inline">Seed #${props.slot.seed}</span>
+              <span class="hidden font-mono text-[#6f685c] sm:inline">World #${props.slot.seed}</span>
             </div>
           </div>
         </div>
@@ -311,7 +314,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           <div class="flex items-center gap-2.5 text-[11px]">
             <div class="w-24 sm:w-28">
               <div class="flex justify-between font-mono text-[10px] text-[#d98a8a]">
-                <span>HP</span>
+                <span>Health</span>
                 <span id="hud-hp-text">${sim.slot.stats.hp}/${sim.slot.stats.maxHp}</span>
               </div>
               <div class="mt-0.5 h-1.5 border border-[#2d2020] bg-[#140e0e]">
@@ -320,7 +323,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
             </div>
             <div class="w-24 sm:w-28">
               <div class="flex justify-between font-mono text-[10px] text-[#d4b06a]">
-                <span>ST</span>
+                <span>Stamina</span>
                 <span id="hud-st-text">${sim.slot.stats.stamina}/${sim.slot.stats.maxStamina}</span>
               </div>
               <div class="mt-0.5 h-1.5 border border-[#2d281c] bg-[#14120c]">
@@ -344,12 +347,20 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           </button>
 
           <button
+            id="world-guide-btn"
+            type="button"
+            class="border border-[#c9963b]/60 bg-[#14110b] px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#f0cf88] transition hover:bg-[#c9963b] hover:text-[#08080a]"
+          >
+            Guide [H]
+          </button>
+
+          <button
             id="toggle-sfx-btn"
             type="button"
             aria-pressed="${!props.sfx.isMuted()}"
             class="border border-[#332e26] bg-[#0d0d10] px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#c8bfad] transition hover:border-[#c9963b]"
           >
-            ${props.sfx.isMuted() ? "SFX Off" : "SFX On"}
+            ${props.sfx.isMuted() ? "Sound Off" : "Sound On"}
           </button>
 
           <button
@@ -399,8 +410,9 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
             <span class="text-[#ece3d1]">Click/J</span> Strike &middot;
             <span class="text-[#ece3d1]">1/2</span> Skills &middot;
             <span class="text-[#ece3d1]">Space</span> Dash &middot;
-            <span class="text-[#ece3d1]">E</span> Interact &middot;
-            <span class="text-[#ece3d1]">F</span> Fate
+            <span class="text-[#ece3d1]">E</span> Speak / Inspect &middot;
+            <span class="text-[#ece3d1]">F</span> Fate &middot;
+            <span class="text-[#ece3d1]">H</span> Guide
           </div>
 
           <div class="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex items-end justify-between px-3 sm:px-4 lg:bottom-4">
@@ -484,15 +496,15 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           </div>
           <div class="space-y-1.5 border-b border-[#262420] bg-[#09090c] px-4 py-3 text-[11px] text-[#9e9687]">
             <div class="flex justify-between">
-              <span>EXP / Next Lv</span>
+              <span>Experience / Next Lv</span>
               <span id="drawer-exp" class="font-mono text-[#ece3d1]">${sim.slot.exp} / ${expForNextLevel(sim.slot.level)}</span>
             </div>
             <div class="flex justify-between">
-              <span>ATK / AR / CRIT</span>
+              <span>Strength / Defense / Precision</span>
               <span id="drawer-combat-stats" class="font-mono text-[#ece3d1]">${sim.slot.stats.attack} / ${sim.slot.stats.armor} / ${sim.slot.stats.critSetup}</span>
             </div>
             <div class="flex justify-between">
-              <span>Companions</span>
+              <span>Sworn Allies</span>
               <span id="drawer-companions" class="font-mono text-[#6ee7b7]">${sim.slot.companions.length} / 2</span>
             </div>
           </div>
@@ -665,8 +677,32 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
 
+  const openGuide = (): void => {
+    if (guideOpen) {
+      return;
+    }
+    guideOpen = true;
+    keysDown.clear();
+    closeGuideOverlay = openTutorialOverlay(() => {
+      guideOpen = false;
+      closeGuideOverlay = null;
+    });
+  };
+
   const onKeyDown = (e: KeyboardEvent): void => {
     const code = e.code;
+    if (code === "KeyH" || (code === "Slash" && e.shiftKey)) {
+      e.preventDefault();
+      if (guideOpen) {
+        closeGuideOverlay?.();
+      } else {
+        openGuide();
+      }
+      return;
+    }
+    if (guideOpen) {
+      return;
+    }
     if (
       code === "KeyW" ||
       code === "KeyA" ||
@@ -779,9 +815,11 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   const sfxBtn = container.querySelector<HTMLButtonElement>("#toggle-sfx-btn");
   sfxBtn?.addEventListener("click", () => {
     const muted = props.sfx.toggleMute();
-    sfxBtn.textContent = muted ? "SFX Off" : "SFX On";
+    sfxBtn.textContent = muted ? "Sound Off" : "Sound On";
     sfxBtn.setAttribute("aria-pressed", String(!muted));
   });
+
+  container.querySelector("#world-guide-btn")?.addEventListener("click", openGuide);
 
   container.querySelector("#toggle-drawer-btn")?.addEventListener("click", () => {
     drawerOpen = !drawerOpen;
@@ -794,6 +832,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
   const cleanup = (): void => {
     cancelAnimationFrame(rafId);
+    closeGuideOverlay?.();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("resize", resizeCanvas);
@@ -878,7 +917,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     if (keysDown.has("KeyD") || keysDown.has("ArrowRight")) inputX += 1;
 
     const prevLogLen = sim.eventLog.length;
-    const biomeChanged = sim.step(inputX, inputY, dtSec);
+    const biomeChanged = guideOpen ? false : sim.step(inputX, inputY, dtSec);
     if (sim.slot.stats.hp < prevHp) {
       const lost = prevHp - sim.slot.stats.hp;
       props.sfx.play("hurt");
