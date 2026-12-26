@@ -64,6 +64,8 @@ export interface CampaignSlotRecord {
   bossesDefeated: string[];
   visitedPois?: string[];
   exploredTiles?: string[];
+  exploredTilesCompressed?: string;
+  exploredTileCount?: number;
   createdAtMs: number;
   updatedAtMs: number;
 }

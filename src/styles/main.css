@@ -43,6 +43,133 @@
   image-rendering: crisp-edges;
 }
 
+.eunioa-safe-top {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+.eunioa-safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.eunioa-safe-x {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+@keyframes eunioaScreenEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes eunioaBiomeBanner {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+    letter-spacing: 0.34em;
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+    letter-spacing: 0.24em;
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+    letter-spacing: 0.24em;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+    letter-spacing: 0.28em;
+  }
+}
+
+@keyframes eunioaDiceTumble {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.92);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, 2px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes eunioaDieSpin {
+  0% {
+    transform: rotate(-18deg) scale(0.84);
+  }
+  50% {
+    transform: rotate(14deg) scale(1.12);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes eunioaLowHpPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+.eunioa-screen-enter {
+  animation: eunioaScreenEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.eunioa-biome-banner {
+  animation: eunioaBiomeBanner 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.eunioa-dice-banner-enter {
+  animation: eunioaDiceTumble 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.eunioa-die-spin {
+  animation: eunioaDieSpin 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.eunioa-ghost-bar {
+  transition: width 680ms cubic-bezier(0.22, 1, 0.36, 1) 180ms;
+}
+
+.eunioa-low-hp-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(159, 44, 44, 0) 56%,
+    rgba(136, 19, 32, 0.42) 100%
+  );
+  animation: eunioaLowHpPulse 1.8s ease-in-out infinite;
+}
+
+::view-transition-old(root) {
+  animation: 160ms ease-out both fade-out;
+}
+
+::view-transition-new(root) {
+  animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) both eunioaScreenEnter;
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

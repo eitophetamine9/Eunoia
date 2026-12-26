@@ -4,6 +4,25 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — Roadmap Phase R3: Mobile-First Ergonomics & Installable Offline PWA (#33, PR #34)
+- Added installable offline PWA support (`public/manifest.webmanifest`, `public/icon.svg`, `public/sw.js`) registered in production builds with strict CSP (`worker-src 'self'; manifest-src 'self'`).
+- Updated `index.html` with `viewport-fit=cover` (removing `user-scalable=no` for accessibility) and added safe-area inset helpers (`src/styles/main.css`) with `100dvh` world viewport sizing.
+- Upgraded `src/ui/worldExplorer.ts` with a floating dynamic left-thumb joystick, `>= 44px` (`min-h-11`) touch targets, right-edge swipe-to-open Chronicle drawer, and reduced-motion-safe haptic feedback (`navigator.vibrate`).
+
+### Added — Roadmap Phase R2: Smooth Screen Transitions & Dynamic UI (#31, PR #32)
+- Added View Transitions API screen switcher (`src/ui/transitions.ts`) with an obsidian ink-dissolve fallback (`src/styles/main.css`) across Landing, Campaign Archive, Open-World Explorer, and Run Summary (`prefers-reduced-motion` aware).
+- Added dark-fantasy Biome Entry Banners (*"WHISPERING GLADE — Domain of Reverie"*), delayed ghost-damage drain bars on both Player HP and Boss HP, animated dice tumble entrance on Fate triggers, and a pulsing low-HP crimson edge vignette in `src/ui/worldExplorer.ts`.
+
+### Added — Roadmap Phase R1: Visual & Interactive In-Game Tutorial (#29, PR #30)
+- Added custom tactical SVG visual diagrams (Shadowcast LOS, Aggro/Telegraph/Flank, Landmark Legend) and an interactive `d20`/`d12`/`d8`/`d6` Test Roll sandbox inside `src/ui/tutorial.ts`.
+- Built a 5-step in-game **Guided Tutorial Quest** (`src/world/tutorialQuest.ts`, tested in `src/world/tutorialQuest.test.ts`) with live objective HUD strip, pulsing diegetic canvas target beacons, one-click skip, `+35 EXP` completion bonus, and a Replay button in Milestones & Settings (`src/ui/campaignHub.ts`).
+
+### Added — Roadmap Phase R4: Rust WebAssembly Engine Upgrades (#27, PR #28)
+- Implemented 8-octant recursive shadowcasting Line-of-Sight in Rust (`crates/eunioa-core/src/visibility.rs`) so stone walls genuinely block vision behind them; cached per tile in `WorldSimulation`.
+- Implemented bounded deterministic A* pathfinding in Rust (`crates/eunioa-core/src/pathfinding.rs`) wired into throttled enemy steering so foes navigate cleanly around walls and corridors.
+- Implemented RLE + IEEE CRC32 integrity save-state codec in Rust (`crates/eunioa-core/src/codec.rs`) for compact, tamper-checked `exploredTiles` persistence.
+- Exposed `computeVisibility`, `findPath`, `compressTiles`, and `decompressTiles` via `crates/eunioa-wasm`, `src/wasm/bridge.ts`, and `docs/WASM_API.md` (24 Rust tests passing, zero clippy warnings).
+
 ### Changed — Tactical RPG Terms Restored & Main Screen Copy Simplified (#24, PR #25)
 - Restored standard tactical RPG terminology (`Aggro`, `AoE`, `Crit Setup`, `Hazard Resistance`, `True Crit`, `Telegraphs`, `Kiting`, `HP`/`ST`, `ATK / AR / CRIT`, `Seed #`, `Companions`) across roster, character creator, HUD, dialogue, and tutorial.
 - Simplified convoluted/archaic headings and CTAs on the main landing screen (`src/ui/landing.ts`) into direct, clear wording (`Start playing`, `Open exploration, tactical combat`, `The four bosses`, `Playable races`, `Sign in or create an account`).

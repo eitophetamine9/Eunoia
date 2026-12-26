@@ -2,9 +2,12 @@ use eunioa_core::{
     assets::RAW_MANIFEST_JSON,
     auth::{hash_password, validate_credentials, verify_password, AuthError},
     bosses::boss_for_biome,
+    codec::{compress_explored_tiles, decompress_explored_tiles},
     combat::{generate_scaled_enemy, resolve_dice_trigger, DiceRollRequest},
     engine_info,
+    pathfinding::find_world_path,
     roster::{compute_build_stats, validate_custom_class, CustomClassSpec, RosterError},
+    visibility::compute_world_visibility,
     world::generate_chunk,
 };
 use serde::{Deserialize, Serialize};
@@ -74,6 +77,37 @@ enum WasmCommand {
         difficulty: String,
         #[serde(rename = "playerLevel")]
         player_level: u32,
+    },
+    ComputeVisibility {
+        seed: u64,
+        #[serde(rename = "startingBiome")]
+        starting_biome: String,
+        #[serde(rename = "originX")]
+        origin_x: i32,
+        #[serde(rename = "originY")]
+        origin_y: i32,
+        radius: i32,
+    },
+    FindPath {
+        seed: u64,
+        #[serde(rename = "startingBiome")]
+        starting_biome: String,
+        #[serde(rename = "startX")]
+        start_x: i32,
+        #[serde(rename = "startY")]
+        start_y: i32,
+        #[serde(rename = "goalX")]
+        goal_x: i32,
+        #[serde(rename = "goalY")]
+        goal_y: i32,
+        #[serde(rename = "maxSteps")]
+        max_steps: usize,
+    },
+    CompressTiles {
+        tiles: Vec<String>,
+    },
+    DecompressTiles {
+        payload: String,
     },
 }
 
@@ -271,6 +305,70 @@ fn execute_command(input: &str) -> String {
             })
             .unwrap_or_default()
         }
+        WasmCommand::ComputeVisibility {
+            seed,
+            starting_biome,
+            origin_x,
+            origin_y,
+            radius,
+        } => {
+            let tiles =
+                compute_world_visibility(seed, &starting_biome, origin_x, origin_y, radius);
+            serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(tiles),
+                error: None,
+            })
+            .unwrap_or_default()
+        }
+        WasmCommand::FindPath {
+            seed,
+            starting_biome,
+            start_x,
+            start_y,
+            goal_x,
+            goal_y,
+            max_steps,
+        } => {
+            let path = find_world_path(
+                seed,
+                &starting_biome,
+                start_x,
+                start_y,
+                goal_x,
+                goal_y,
+                max_steps,
+            );
+            serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(path),
+                error: None,
+            })
+            .unwrap_or_default()
+        }
+        WasmCommand::CompressTiles { tiles } => {
+            let payload = compress_explored_tiles(&tiles);
+            serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(payload),
+                error: None,
+            })
+            .unwrap_or_default()
+        }
+        WasmCommand::DecompressTiles { payload } => match decompress_explored_tiles(&payload) {
+            Ok(tiles) => serde_json::to_string(&WasmResponse {
+                ok: true,
+                data: Some(tiles),
+                error: None,
+            })
+            .unwrap_or_default(),
+            Err(code) => serde_json::to_string(&WasmResponse::<Vec<String>> {
+                ok: false,
+                data: None,
+                error: Some(code.to_string()),
+            })
+            .unwrap_or_default(),
+        },
     }
 }
 

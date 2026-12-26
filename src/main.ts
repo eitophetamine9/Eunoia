@@ -10,6 +10,7 @@ import { isCustomClassUnlocked, localBuildCalculator } from "./campaign/roster.t
 import { mountCampaignHub } from "./ui/campaignHub.ts";
 import { mountLandingPage } from "./ui/landing.ts";
 import { mountRunSummary } from "./ui/runSummary.ts";
+import { runScreenTransition } from "./ui/transitions.ts";
 import { mountWorldExplorer } from "./ui/worldExplorer.ts";
 import {
   loadWasmBridge,
@@ -70,7 +71,9 @@ async function bootstrap(): Promise<void> {
 
   let screen: AppScreen = initialAppScreen(authService.getCurrentAccount() !== null);
 
-  const renderApp = (): void => {
+  let isInitialMount = true;
+
+  const mountCurrentScreen = (): void => {
     if (activeCleanup) {
       activeCleanup();
       activeCleanup = null;
@@ -181,7 +184,20 @@ async function bootstrap(): Promise<void> {
     });
   };
 
+  const renderApp = (): void => {
+    if (isInitialMount) {
+      isInitialMount = false;
+      mountCurrentScreen();
+      return;
+    }
+    runScreenTransition(root, mountCurrentScreen);
+  };
+
   renderApp();
+
+  if (import.meta.env.PROD && "serviceWorker" in navigator) {
+    void navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
 }
 
 void bootstrap();
