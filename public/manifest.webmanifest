@@ -1,0 +1,18 @@
+{
+  "name": "Eunioa",
+  "short_name": "Eunioa",
+  "description": "Real-time open-exploration dark-fantasy roguelike powered by Rust WebAssembly.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08080a",
+  "theme_color": "#08080a",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

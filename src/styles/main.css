@@ -43,6 +43,19 @@
   image-rendering: crisp-edges;
 }
 
+.eunioa-safe-top {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+.eunioa-safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.eunioa-safe-x {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
 @keyframes eunioaScreenEnter {
   from {
     opacity: 0;
