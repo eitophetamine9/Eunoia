@@ -4,6 +4,10 @@ All notable changes to **Eunioa** will be documented in this file.
 
 ## [Unreleased]
 
+### Added — Roadmap Phase R2: Smooth Screen Transitions & Dynamic UI (#31, PR #32)
+- Added View Transitions API screen switcher (`src/ui/transitions.ts`) with an obsidian ink-dissolve fallback (`src/styles/main.css`) across Landing, Campaign Archive, Open-World Explorer, and Run Summary (`prefers-reduced-motion` aware).
+- Added dark-fantasy Biome Entry Banners (*"WHISPERING GLADE — Domain of Reverie"*), delayed ghost-damage drain bars on both Player HP and Boss HP, animated dice tumble entrance on Fate triggers, and a pulsing low-HP crimson edge vignette in `src/ui/worldExplorer.ts`.
+
 ### Added — Roadmap Phase R1: Visual & Interactive In-Game Tutorial (#29, PR #30)
 - Added custom tactical SVG visual diagrams (Shadowcast LOS, Aggro/Telegraph/Flank, Landmark Legend) and an interactive `d20`/`d12`/`d8`/`d6` Test Roll sandbox inside `src/ui/tutorial.ts`.
 - Built a 5-step in-game **Guided Tutorial Quest** (`src/world/tutorialQuest.ts`, tested in `src/world/tutorialQuest.test.ts`) with live objective HUD strip, pulsing diegetic canvas target beacons, one-click skip, `+35 EXP` completion bonus, and a Replay button in Milestones & Settings (`src/ui/campaignHub.ts`).
