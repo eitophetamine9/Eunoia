@@ -391,9 +391,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
     `;
   };
 
-  const render = (): void => {
-    const slotsFull = account.activeCampaigns.length >= MAX_ACTIVE_CAMPAIGNS;
-
+  const renderShell = (): void => {
     container.innerHTML = `
       <div class="min-h-screen bg-[#08080a] text-[#e5dcc8]">
         <header class="relative overflow-hidden border-b border-[#262420] bg-[#08080a]">
@@ -420,19 +418,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
               </div>
 
               <div class="flex items-center gap-3">
-                <div class="hidden items-center gap-1.5 sm:flex" aria-label="Active campaign slots used">
-                  ${Array.from({ length: MAX_ACTIVE_CAMPAIGNS })
-                    .map(
-                      (_, idx) =>
-                        `<span class="h-2.5 w-2.5 border ${
-                          idx < account.activeCampaigns.length
-                            ? "border-[#d9a441] bg-[#c9963b]"
-                            : "border-[#3a342a] bg-[#0d0d10]"
-                        }"></span>`
-                    )
-                    .join("")}
-                  <span class="ml-1.5 font-mono text-[11px] text-[#a8a090]">${account.activeCampaigns.length}/${MAX_ACTIVE_CAMPAIGNS}</span>
-                </div>
+                <div id="hub-slot-pips" class="hidden items-center gap-1.5 sm:flex" aria-label="Active campaign slots used"></div>
 
                 <button
                   id="hub-guide-btn"
@@ -456,53 +442,28 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
               <button
                 type="button"
                 role="tab"
-                aria-selected="${activeTab === "campaigns"}"
                 data-hub-tab="campaigns"
-                class="shrink-0 border-b-2 py-3 font-serif text-xs font-bold uppercase tracking-[0.16em] transition ${
-                  activeTab === "campaigns"
-                    ? "border-[#c9963b] text-[#ece3d1]"
-                    : "border-transparent text-[#7c7568] hover:text-[#c8bfad]"
-                }"
-              >
-                Campaigns (${account.activeCampaigns.length}/${MAX_ACTIVE_CAMPAIGNS})
-              </button>
+                class="shrink-0 border-b-2 py-3 font-serif text-xs font-bold uppercase tracking-[0.16em] transition-colors duration-200"
+              ></button>
               <button
                 type="button"
                 role="tab"
-                aria-selected="${activeTab === "create"}"
                 data-hub-tab="create"
-                ${slotsFull ? "disabled" : ""}
-                class="shrink-0 border-b-2 py-3 font-serif text-xs font-bold uppercase tracking-[0.16em] transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                  activeTab === "create"
-                    ? "border-[#c9963b] text-[#ece3d1]"
-                    : "border-transparent text-[#7c7568] hover:text-[#c8bfad]"
-                }"
+                class="shrink-0 border-b-2 py-3 font-serif text-xs font-bold uppercase tracking-[0.16em] transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Forge new
               </button>
               <button
                 type="button"
                 role="tab"
-                aria-selected="${activeTab === "history"}"
                 data-hub-tab="history"
-                class="shrink-0 border-b-2 py-3 font-serif text-xs font-bold uppercase tracking-[0.16em] transition ${
-                  activeTab === "history"
-                    ? "border-[#c9963b] text-[#ece3d1]"
-                    : "border-transparent text-[#7c7568] hover:text-[#c8bfad]"
-                }"
-              >
-                Run history (${account.runHistory.length})
-              </button>
+                class="shrink-0 border-b-2 py-3 font-serif text-xs font-bold uppercase tracking-[0.16em] transition-colors duration-200"
+              ></button>
               <button
                 type="button"
                 role="tab"
-                aria-selected="${activeTab === "settings"}"
                 data-hub-tab="settings"
-                class="shrink-0 border-b-2 py-3 font-serif text-xs font-bold uppercase tracking-[0.16em] transition ${
-                  activeTab === "settings"
-                    ? "border-[#c9963b] text-[#ece3d1]"
-                    : "border-transparent text-[#7c7568] hover:text-[#c8bfad]"
-                }"
+                class="shrink-0 border-b-2 py-3 font-serif text-xs font-bold uppercase tracking-[0.16em] transition-colors duration-200"
               >
                 Milestones &amp; settings
               </button>
@@ -510,17 +471,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
           </div>
         </header>
 
-        <main id="hub-main" class="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
-          ${
-            activeTab === "campaigns"
-              ? renderCampaignsTab()
-              : activeTab === "history"
-                ? renderHistoryTab()
-                : activeTab === "settings"
-                  ? renderSettingsTab()
-                  : ""
-          }
-        </main>
+        <main id="hub-main" class="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10"></main>
       </div>
     `;
 
@@ -532,60 +483,118 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
     container.querySelectorAll<HTMLButtonElement>("[data-hub-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const nextTab = btn.dataset.hubTab as HubTab | undefined;
-        if (!nextTab || (nextTab === "create" && slotsFull)) {
+        const slotsFull = account.activeCampaigns.length >= MAX_ACTIVE_CAMPAIGNS;
+        if (!nextTab || nextTab === activeTab || (nextTab === "create" && slotsFull)) {
           return;
         }
         activeTab = nextTab;
         noticeMessage = "";
-        render();
+        renderTabContent(true);
       });
     });
+  };
 
-    if (activeTab === "create") {
-      const mainEl = container.querySelector<HTMLElement>("#hub-main");
-      if (mainEl) {
-        mountCampaignCreator(mainEl, {
-          account,
-          manager: props.manager,
-          calculator: props.calculator,
-          onCreated: (nextAccount) => {
-            updateAccount(nextAccount);
-            noticeMessage = "New campaign slot forged and sealed into your archive.";
-            activeTab = "campaigns";
-            render();
-          },
-          onCancel: () => {
-            activeTab = "campaigns";
-            render();
-          },
-          onOpenSettings: () => {
-            activeTab = "settings";
-            render();
-          }
-        });
+  const syncHeaderState = (): void => {
+    const slotsFull = account.activeCampaigns.length >= MAX_ACTIVE_CAMPAIGNS;
+    const pipsEl = container.querySelector<HTMLElement>("#hub-slot-pips");
+    if (pipsEl) {
+      pipsEl.innerHTML = `
+        ${Array.from({ length: MAX_ACTIVE_CAMPAIGNS })
+          .map(
+            (_, idx) =>
+              `<span class="h-2.5 w-2.5 border transition-colors duration-200 ${
+                idx < account.activeCampaigns.length
+                  ? "border-[#d9a441] bg-[#c9963b]"
+                  : "border-[#3a342a] bg-[#0d0d10]"
+              }"></span>`
+          )
+          .join("")}
+        <span class="ml-1.5 font-mono text-[11px] text-[#a8a090]">${account.activeCampaigns.length}/${MAX_ACTIVE_CAMPAIGNS}</span>
+      `;
+    }
+
+    container.querySelectorAll<HTMLButtonElement>("[data-hub-tab]").forEach((btn) => {
+      const tab = btn.dataset.hubTab as HubTab | undefined;
+      const isSelected = tab === activeTab;
+      btn.setAttribute("aria-selected", String(isSelected));
+      btn.classList.toggle("border-[#c9963b]", isSelected);
+      btn.classList.toggle("text-[#ece3d1]", isSelected);
+      btn.classList.toggle("border-transparent", !isSelected);
+      btn.classList.toggle("text-[#7c7568]", !isSelected);
+      btn.classList.toggle("hover:text-[#c8bfad]", !isSelected);
+      if (tab === "campaigns") {
+        btn.textContent = `Campaigns (${account.activeCampaigns.length}/${MAX_ACTIVE_CAMPAIGNS})`;
+      } else if (tab === "history") {
+        btn.textContent = `Run history (${account.runHistory.length})`;
+      } else if (tab === "create") {
+        btn.disabled = slotsFull;
       }
+    });
+  };
+
+  const renderTabContent = (animate: boolean): void => {
+    syncHeaderState();
+    const slotsFull = account.activeCampaigns.length >= MAX_ACTIVE_CAMPAIGNS;
+    const mainEl = container.querySelector<HTMLElement>("#hub-main");
+    if (!mainEl) {
       return;
     }
 
-    container.querySelector("#hub-create-btn")?.addEventListener("click", () => {
+    mainEl.classList.remove("eunioa-panel-fade");
+    if (animate) {
+      void mainEl.offsetWidth;
+      mainEl.classList.add("eunioa-panel-fade");
+    }
+
+    if (activeTab === "create") {
+      mountCampaignCreator(mainEl, {
+        account,
+        manager: props.manager,
+        calculator: props.calculator,
+        onCreated: (nextAccount) => {
+          updateAccount(nextAccount);
+          noticeMessage = "New campaign slot forged and sealed into your archive.";
+          activeTab = "campaigns";
+          renderTabContent(true);
+        },
+        onCancel: () => {
+          activeTab = "campaigns";
+          renderTabContent(true);
+        },
+        onOpenSettings: () => {
+          activeTab = "settings";
+          renderTabContent(true);
+        }
+      });
+      return;
+    }
+
+    mainEl.innerHTML =
+      activeTab === "campaigns"
+        ? renderCampaignsTab()
+        : activeTab === "history"
+          ? renderHistoryTab()
+          : renderSettingsTab();
+
+    mainEl.querySelector("#hub-create-btn")?.addEventListener("click", () => {
       if (!slotsFull) {
         activeTab = "create";
         noticeMessage = "";
-        render();
+        renderTabContent(true);
       }
     });
 
-    container.querySelectorAll<HTMLButtonElement>("[data-open-create]").forEach((btn) => {
+    mainEl.querySelectorAll<HTMLButtonElement>("[data-open-create]").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (!slotsFull) {
           activeTab = "create";
           noticeMessage = "";
-          render();
+          renderTabContent(true);
         }
       });
     });
 
-    container.querySelectorAll<HTMLButtonElement>("[data-resume-slot]").forEach((btn) => {
+    mainEl.querySelectorAll<HTMLButtonElement>("[data-resume-slot]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const slotId = btn.dataset.resumeSlot;
         const found = account.activeCampaigns.find((s) => s.slotId === slotId);
@@ -595,7 +604,7 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
       });
     });
 
-    container.querySelectorAll<HTMLButtonElement>("[data-abandon-slot]").forEach((btn) => {
+    mainEl.querySelectorAll<HTMLButtonElement>("[data-abandon-slot]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const slotId = btn.dataset.abandonSlot;
         if (!slotId) {
@@ -605,12 +614,12 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
         if (res.ok) {
           updateAccount(res.account);
           noticeMessage = "Campaign abandoned, sealed into Run History, and slot freed.";
-          render();
+          renderTabContent(false);
         }
       });
     });
 
-    container.querySelectorAll<HTMLButtonElement>("[data-delete-slot]").forEach((btn) => {
+    mainEl.querySelectorAll<HTMLButtonElement>("[data-delete-slot]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const slotId = btn.dataset.deleteSlot;
         if (!slotId) {
@@ -620,27 +629,28 @@ export function mountCampaignHub(container: HTMLElement, props: CampaignHubProps
         if (res.ok) {
           updateAccount(res.account);
           noticeMessage = "Campaign slot deleted and freed.";
-          render();
+          renderTabContent(false);
         }
       });
     });
 
-    container
+    mainEl
       .querySelector<HTMLInputElement>("#dev-custom-class-toggle")
       ?.addEventListener("change", (e) => {
         const checked = (e.target as HTMLInputElement).checked;
         const nextAccount = props.manager.setDevCustomClassUnlock(account, checked);
         updateAccount(nextAccount);
-        render();
+        renderTabContent(false);
       });
 
-    container.querySelector("#reset-tutorial-btn")?.addEventListener("click", () => {
+    mainEl.querySelector("#reset-tutorial-btn")?.addEventListener("click", () => {
       resetTutorialProgress(typeof window !== "undefined" ? window.localStorage : null, account.username);
       noticeMessage = "Guided in-game tutorial reset — resume any campaign to replay it.";
       activeTab = "campaigns";
-      render();
+      renderTabContent(true);
     });
   };
 
-  render();
+  renderShell();
+  renderTabContent(true);
 }
