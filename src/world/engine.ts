@@ -358,6 +358,8 @@ export class WorldSimulation {
   private nextEventId = 1;
   private diceCounter = 1;
   private bossZoneCounter = 1;
+  private lastVisibilityKey = "";
+  private readonly enemyPathCache = new Map<string, { timer: number; step: [number, number] | null }>();
 
   constructor(
     slot: CampaignSlotRecord,
@@ -388,6 +390,14 @@ export class WorldSimulation {
     this.playerY = slot.position.y + 0.5;
     this.staminaFloat = this.slot.stats.stamina;
 
+    if (this.slot.exploredTilesCompressed && this.generator.decompressTiles) {
+      const decoded = this.generator.decompressTiles(this.slot.exploredTilesCompressed);
+      if (decoded) {
+        for (const key of decoded) {
+          this.exploredTiles.add(key);
+        }
+      }
+    }
     for (const key of this.slot.exploredTiles ?? []) {
       this.exploredTiles.add(key);
     }
@@ -1575,8 +1585,37 @@ export class WorldSimulation {
       if (dist <= 1.3 && enemy.attackCooldown <= 0) {
         enemy.windupTimer = 0.85;
       } else if (dist > 1.15) {
-        const nextX = enemy.x + enemy.facingX * enemy.speed * dt;
-        const nextY = enemy.y + enemy.facingY * enemy.speed * dt;
+        let moveDirX = enemy.facingX;
+        let moveDirY = enemy.facingY;
+        if (this.generator.findPath) {
+          const cached = this.enemyPathCache.get(enemy.id) ?? { timer: 0, step: null };
+          cached.timer -= dt;
+          if (cached.timer <= 0) {
+            cached.timer = 0.45;
+            const steps = this.generator.findPath(
+              this.slot.seed,
+              this.startingBiome,
+              Math.floor(enemy.x),
+              Math.floor(enemy.y),
+              Math.floor(this.playerX),
+              Math.floor(this.playerY),
+              6
+            );
+            cached.step = steps.length > 0 ? steps[0] : null;
+            this.enemyPathCache.set(enemy.id, cached);
+          }
+          if (cached.step) {
+            const wx = cached.step[0] + 0.5 - enemy.x;
+            const wy = cached.step[1] + 0.5 - enemy.y;
+            const wLen = Math.hypot(wx, wy);
+            if (wLen > 0.08) {
+              moveDirX = wx / wLen;
+              moveDirY = wy / wLen;
+            }
+          }
+        }
+        const nextX = enemy.x + moveDirX * enemy.speed * dt;
+        const nextY = enemy.y + moveDirY * enemy.speed * dt;
         if (this.isWalkable(nextX, enemy.y)) {
           enemy.x = nextX;
         }
@@ -1641,7 +1680,30 @@ export class WorldSimulation {
     const radius = computeVisibilityRadius(this.slot.stats.perception);
     const centerX = Math.floor(this.playerX);
     const centerY = Math.floor(this.playerY);
+    const cacheKey = `${centerX},${centerY},${radius}`;
+    if (cacheKey === this.lastVisibilityKey && this.visibleTiles.size > 0) {
+      return;
+    }
+    this.lastVisibilityKey = cacheKey;
     this.visibleTiles.clear();
+
+    if (this.generator.computeVisibility) {
+      const coords = this.generator.computeVisibility(
+        this.slot.seed,
+        this.startingBiome,
+        centerX,
+        centerY,
+        radius
+      );
+      if (coords.length > 0) {
+        for (const [tx, ty] of coords) {
+          const key = tileKey(tx, ty);
+          this.visibleTiles.add(key);
+          this.exploredTiles.add(key);
+        }
+        return;
+      }
+    }
 
     const rSq = radius * radius;
     for (let dy = -radius; dy <= radius; dy += 1) {
@@ -1812,6 +1874,9 @@ export class WorldSimulation {
       exploredArray.length > MAX_PERSISTED_EXPLORED_TILES
         ? exploredArray.slice(exploredArray.length - MAX_PERSISTED_EXPLORED_TILES)
         : exploredArray;
+    const compressed = this.generator.compressTiles
+      ? this.generator.compressTiles(trimmedExplored)
+      : undefined;
 
     return {
       ...this.slot,
@@ -1828,7 +1893,9 @@ export class WorldSimulation {
         stamina: Math.floor(this.staminaFloat)
       },
       visitedPois: Array.from(this.visitedPois),
-      exploredTiles: trimmedExplored
+      exploredTiles: compressed ? [] : trimmedExplored,
+      exploredTilesCompressed: compressed || undefined,
+      exploredTileCount: this.exploredTiles.size
     };
   }
 }
