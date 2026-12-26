@@ -139,6 +139,24 @@ export interface BuildCalculator {
 
 export interface WorldGenerator {
   generateChunk(seed: number, startingBiome: string, cx: number, cy: number): WorldChunk;
+  computeVisibility?(
+    seed: number,
+    startingBiome: string,
+    originX: number,
+    originY: number,
+    radius: number
+  ): [number, number][];
+  findPath?(
+    seed: number,
+    startingBiome: string,
+    startX: number,
+    startY: number,
+    goalX: number,
+    goalY: number,
+    maxSteps: number
+  ): [number, number][];
+  compressTiles?(tiles: string[]): string;
+  decompressTiles?(payload: string): string[] | null;
 }
 
 export interface CombatOracle {
@@ -263,6 +281,58 @@ export async function loadWasmBridge(url = "/wasm/eunioa_wasm.wasm"): Promise<Eu
         throw new Error(res.error ?? "chunk_generation_failed");
       }
       return res.data;
+    },
+    computeVisibility(
+      seed: number,
+      startingBiome: string,
+      originX: number,
+      originY: number,
+      radius: number
+    ) {
+      const res = dispatch<[number, number][]>({
+        op: "computeVisibility",
+        seed,
+        startingBiome,
+        originX,
+        originY,
+        radius
+      });
+      return res.ok && res.data !== null ? res.data : [];
+    },
+    findPath(
+      seed: number,
+      startingBiome: string,
+      startX: number,
+      startY: number,
+      goalX: number,
+      goalY: number,
+      maxSteps: number
+    ) {
+      const res = dispatch<[number, number][]>({
+        op: "findPath",
+        seed,
+        startingBiome,
+        startX,
+        startY,
+        goalX,
+        goalY,
+        maxSteps
+      });
+      return res.ok && res.data !== null ? res.data : [];
+    },
+    compressTiles(tiles: string[]) {
+      const res = dispatch<string>({
+        op: "compressTiles",
+        tiles
+      });
+      return res.ok && res.data !== null ? res.data : "";
+    },
+    decompressTiles(payload: string) {
+      const res = dispatch<string[]>({
+        op: "decompressTiles",
+        payload
+      });
+      return res.ok && res.data !== null ? res.data : null;
     },
     generateEnemy(
       seed: number,

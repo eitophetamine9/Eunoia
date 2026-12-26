@@ -90,7 +90,7 @@ export function mountRunSummary(container: HTMLElement, props: RunSummaryProps):
             <div class="border border-[#24221e] bg-[#09090c] p-3.5">
               <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Final biome</div>
               <div class="mt-1 font-serif text-xs font-bold text-[#ece3d1]">${escapeHtml(getBiomeName(finalSlot.biome))}</div>
-              <div class="mt-0.5 font-mono text-[11px] text-[#726b5e]">${finalSlot.exploredTiles?.length ?? 0} tiles explored</div>
+              <div class="mt-0.5 font-mono text-[11px] text-[#726b5e]">${finalSlot.exploredTileCount ?? finalSlot.exploredTiles?.length ?? 0} tiles explored</div>
             </div>
             <div class="border border-[#24221e] bg-[#09090c] p-3.5">
               <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Companions</div>
