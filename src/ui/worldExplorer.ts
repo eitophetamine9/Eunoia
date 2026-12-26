@@ -30,6 +30,7 @@ import {
   WorldSimulation,
   worldToChunk
 } from "../world/engine.ts";
+import { TutorialQuestTracker } from "../world/tutorialQuest.ts";
 import { DialogueBoxController } from "./dialogueBox.ts";
 import { openTutorialOverlay } from "./tutorial.ts";
 
@@ -215,6 +216,12 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   let account = props.account;
   const sim = new WorldSimulation(props.slot, props.worldGenerator, props.combatOracle);
   const fx = new WorldFxState();
+  const tutorialQuest = new TutorialQuestTracker(
+    props.account.username,
+    sim.playerX,
+    sim.playerY,
+    typeof window !== "undefined" ? window.localStorage : null
+  );
   const spriteCache = new Map<string, HTMLImageElement | null>();
   const reducedMotion =
     typeof window !== "undefined" &&
@@ -387,6 +394,11 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           <canvas id="world-canvas" class="block h-full w-full cursor-crosshair"></canvas>
 
           <div
+            id="tutorial-quest-banner"
+            class="pointer-events-auto absolute top-3 left-3 z-20 hidden w-[calc(100%-8.5rem)] max-w-xs border border-[#4a3e28] bg-[#0d0d10]/94 p-3 shadow-xl shadow-black/80 backdrop-blur"
+          ></div>
+
+          <div
             id="boss-hud-bar"
             class="pointer-events-none absolute top-3 left-1/2 z-20 hidden w-[92%] max-w-xl -translate-x-1/2 border border-[#5c2525] bg-[#0d090a]/95 px-4 py-3 shadow-2xl shadow-black/85 backdrop-blur"
           >
@@ -546,6 +558,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   const stTextEl = container.querySelector<HTMLElement>("#hud-st-text")!;
   const stBarEl = container.querySelector<HTMLElement>("#hud-st-bar")!;
   const saveStatusEl = container.querySelector<HTMLElement>("#hud-save-status")!;
+  const tutorialBannerEl = container.querySelector<HTMLElement>("#tutorial-quest-banner")!;
   const poiPromptEl = container.querySelector<HTMLElement>("#poi-prompt")!;
   const dialogueHostEl = container.querySelector<HTMLElement>("#dialogue-box-host")!;
   const diceBannerEl = container.querySelector<HTMLElement>("#dice-banner")!;
@@ -603,10 +616,78 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     }
   };
 
+  const syncTutorialDom = (): void => {
+    const step = tutorialQuest.getCurrentStep();
+    if (!step) {
+      tutorialBannerEl.classList.add("hidden");
+      tutorialBannerEl.innerHTML = "";
+      return;
+    }
+    const doneCount = tutorialQuest.getCompletedCount();
+    const total = tutorialQuest.getTotalSteps();
+    tutorialBannerEl.classList.remove("hidden");
+    tutorialBannerEl.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#c9963b]">
+          Guided Tutorial · ${doneCount + 1}/${total}
+        </span>
+        <button
+          type="button"
+          data-skip-tutorial
+          class="font-mono text-[10px] uppercase tracking-wider text-[#8d8577] transition hover:text-[#ece3d1]"
+        >
+          Skip
+        </button>
+      </div>
+      <div class="mt-1.5 flex gap-1">
+        ${Array.from({ length: total })
+          .map(
+            (_, idx) =>
+              `<span class="h-1 flex-1 ${
+                idx < doneCount ? "bg-[#3d8b6e]" : idx === doneCount ? "bg-[#c9963b]" : "bg-[#24221e]"
+              }"></span>`
+          )
+          .join("")}
+      </div>
+      <div class="mt-2 flex items-baseline justify-between gap-2">
+        <span class="font-serif text-xs font-bold text-[#f3ecdd]">${escapeHtml(step.title)}</span>
+        <span class="shrink-0 border border-[#3a342a] bg-[#14110b] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#f0cf88]">${escapeHtml(step.keyBadge)}</span>
+      </div>
+      <p class="mt-1 text-[11px] leading-snug text-[#a8a090]">${escapeHtml(step.hint)}</p>
+    `;
+    tutorialBannerEl.querySelector("[data-skip-tutorial]")?.addEventListener("click", () => {
+      tutorialQuest.skip();
+      syncTutorialDom();
+    });
+  };
+
+  const handleTutorialProgress = (res: { stepCompleted: { title: string } | null; allDone: boolean }): void => {
+    if (!res.stepCompleted) {
+      return;
+    }
+    if (res.allDone) {
+      sim.slot.exp += 35;
+      sim.dirty = true;
+      props.sfx.play("victory");
+      fx.addFloatingText(sim.playerX, sim.playerY - 1.0, "TUTORIAL COMPLETE! +35 EXP", "#fde047", 1.2);
+      sim.pushLog("discovery", "Guided Tutorial completed (+35 EXP).");
+      persistAutoSave();
+      syncLogDom();
+    } else {
+      props.sfx.play("levelUp");
+      fx.addFloatingText(sim.playerX, sim.playerY - 0.9, `DONE: ${res.stepCompleted.title}`, "#6ee7b7", 1.05);
+    }
+    syncTutorialDom();
+  };
+
   const executeWorldInteraction = () => {
     const beforeHp = sim.slot.stats.hp;
     const beforeBoss = sim.activeBoss;
+    const nearbyBefore = sim.findNearestPoi();
     const outcome = sim.interactNearestPoi();
+    if (outcome.interacted && nearbyBefore?.poi.kind === "campfire") {
+      handleTutorialProgress(tutorialQuest.recordEvent("campfire"));
+    }
     if (outcome.diceOutcome) {
       props.sfx.play("dice");
     } else if (sim.slot.stats.hp > beforeHp) {
@@ -686,6 +767,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     const script = buildInteractionDialogue(sim, target);
     props.sfx.play("uiSelect");
     dialogue.openScript(script);
+    handleTutorialProgress(tutorialQuest.recordEvent("dialogue"));
   };
 
   const triggerBasicStrike = (): void => {
@@ -702,6 +784,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
         res.trueCrit ? "#fde047" : "#f8fafc",
         res.trueCrit ? 1.25 : 1
       );
+      handleTutorialProgress(tutorialQuest.recordEvent("strike"));
     }
     syncLogDom();
   };
@@ -718,6 +801,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
         res.trueCrit ? "#fde047" : "#fb923c",
         res.trueCrit ? 1.3 : 1.1
       );
+      handleTutorialProgress(tutorialQuest.recordEvent("strike"));
     }
     syncLogDom();
   };
@@ -789,6 +873,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
       e.preventDefault();
       if (sim.triggerDashGuard()) {
         props.sfx.play("dash");
+        handleTutorialProgress(tutorialQuest.recordEvent("dash"));
         syncLogDom();
       }
     } else if (code === "KeyJ") {
@@ -879,6 +964,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
   dashBtn.addEventListener("click", () => {
     if (sim.triggerDashGuard()) {
       props.sfx.play("dash");
+      handleTutorialProgress(tutorialQuest.recordEvent("dash"));
       syncLogDom();
     }
   });
@@ -993,6 +1079,9 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     const prevLogLen = sim.eventLog.length;
     const isPaused = guideOpen || dialogue.isOpen();
     const biomeChanged = isPaused ? false : sim.step(inputX, inputY, dtSec);
+    if (!isPaused && tutorialQuest.isActive()) {
+      handleTutorialProgress(tutorialQuest.recordPosition(sim.playerX, sim.playerY));
+    }
     if (sim.slot.stats.hp < prevHp) {
       const lost = prevHp - sim.slot.stats.hp;
       props.sfx.play("hurt");
@@ -1316,6 +1405,26 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
     const playerSx = originScreenX + sim.playerX * TILE_PX;
     const playerSy = originScreenY + sim.playerY * TILE_PX;
 
+    const beacon = tutorialQuest.getBeaconTarget(sim);
+    if (beacon) {
+      const bx = originScreenX + beacon.x * TILE_PX;
+      const by = originScreenY + beacon.y * TILE_PX;
+      const pulse = reducedMotion ? 0 : Math.sin(nowMs / 260) * 4;
+      ctx.save();
+      ctx.strokeStyle = "rgba(217, 164, 65, 0.9)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(bx, by, 21 + pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f0cf88";
+      ctx.fillText(beacon.label, bx, by - 28 - pulse * 0.4);
+      ctx.restore();
+    }
+
     if (sim.isGuarding() || sim.invulnerableTimer > 0) {
       ctx.save();
       ctx.strokeStyle =
@@ -1446,6 +1555,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
 
   resizeCanvas();
   syncLogDom();
+  syncTutorialDom();
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("resize", resizeCanvas);
