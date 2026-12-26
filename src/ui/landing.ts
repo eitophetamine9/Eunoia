@@ -90,14 +90,14 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
 
     const statBars = baseStats
       ? [
-          { label: "Health", value: baseStats.maxHp, max: 160 },
+          { label: "Max HP", value: baseStats.maxHp, max: 160 },
           { label: "Stamina", value: baseStats.maxStamina, max: 120 },
-          { label: "Defense", value: baseStats.armor, max: 22 },
-          { label: "Strength", value: baseStats.attack, max: 24 },
+          { label: "Armor", value: baseStats.armor, max: 22 },
+          { label: "Attack", value: baseStats.attack, max: 24 },
           { label: "Agility", value: baseStats.agility, max: 22 },
-          { label: "Sight", value: baseStats.perception, max: 22 },
-          { label: "Precision", value: baseStats.critSetup, max: 22 },
-          { label: "Trap Ward", value: baseStats.hazardResist, max: 50 }
+          { label: "Perception", value: baseStats.perception, max: 22 },
+          { label: "Crit Setup", value: baseStats.critSetup, max: 22 },
+          { label: "Hazard Resistance", value: baseStats.hazardResist, max: 50 }
         ]
       : [];
 
@@ -266,7 +266,7 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             ${props.wasmReady ? "" : "disabled"}
             class="w-full border border-[#d9a441] bg-[#c9963b] px-4 py-3 text-xs font-bold uppercase tracking-[0.2em] text-[#09090b] transition hover:-translate-y-0.5 hover:bg-[#d8a74c] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            ${activeTab === "signin" ? "Enter your journeys" : "Create local account"}
+            ${activeTab === "signin" ? "Sign in & play" : "Create account"}
           </button>
 
           <div class="flex items-center justify-between pt-1 text-[11px] text-[#726b5e]">
@@ -570,9 +570,9 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             <nav class="hidden items-center gap-7 text-xs font-medium uppercase tracking-[0.16em] text-[#a8a090] md:flex" aria-label="Primary">
               <a href="#world-preview" class="transition hover:text-[#ece3d1]">World</a>
               <a href="#how-to-play" class="transition hover:text-[#ece3d1]">How to Play</a>
-              <a href="#sovereigns" class="transition hover:text-[#ece3d1]">Rulers</a>
-              <a href="#lineages" class="transition hover:text-[#ece3d1]">Peoples</a>
-              <a href="#archive-gate" class="transition hover:text-[#ece3d1]">Sign In</a>
+              <a href="#sovereigns" class="transition hover:text-[#ece3d1]">Bosses</a>
+              <a href="#lineages" class="transition hover:text-[#ece3d1]">Races</a>
+              <a href="#archive-gate" class="transition hover:text-[#ece3d1]">Account</a>
             </nav>
             <div class="flex items-center gap-3">
               <span
@@ -611,23 +611,23 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             <div class="relative z-10 mx-auto w-full max-w-6xl px-5 sm:px-8">
               <div class="max-w-3xl space-y-6">
                 <p class="font-mono text-xs uppercase tracking-[0.28em] text-[#c9963b]">
-                  Real-Time Open-Exploration Dark Fantasy Adventure
+                  Real-Time Open-Exploration Roguelike
                 </p>
                 <h1 id="hero-title" class="font-serif text-5xl font-bold tracking-[0.14em] text-[#f3ecdd] sm:text-7xl lg:text-8xl">
                   EUNIOA
                 </h1>
                 <p class="max-w-xl font-serif text-xl leading-relaxed text-[#d7ccb8] sm:text-2xl">
-                  Where strategy is iron and chance is reserved for prophecy.
+                  Strategy decides every fight. Dice decide only fate.
                 </p>
                 <p class="max-w-xl text-sm leading-relaxed text-[#a8a090]">
-                  Roam freely across four shadowed realms at a calm, tactical pace. Fight with measured stamina and positioning, speak with wanderers, and keep up to five journeys active at once.
+                  Explore four interconnected biomes in real time. Manage stamina, aggro ranges, and positioning, talk to characters in the world, and run up to five active campaigns at once.
                 </p>
                 <div class="flex flex-wrap items-center gap-4 pt-2">
                   <a
                     href="#archive-gate"
                     class="border border-[#d9a441] bg-[#c9963b] px-6 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-[#08080a] transition hover:-translate-y-0.5 hover:bg-[#d8a74c] active:translate-y-0"
                   >
-                    Begin your journey
+                    Start playing
                   </a>
                   <a
                     href="#how-to-play"
@@ -644,9 +644,9 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             <div class="mx-auto max-w-6xl px-5 sm:px-8">
               <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Living realms</p>
+                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Live world preview</p>
                   <h2 id="world-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
-                    Deliberate steel, measured fate
+                    Open exploration, tactical combat
                   </h2>
                 </div>
                 <div class="flex flex-wrap gap-1.5 lg:flex-nowrap" role="group" aria-label="Preview biome selector">
@@ -676,23 +676,23 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
 
                 <div class="space-y-6 lg:col-span-5">
                   <div class="border-l border-[#3a342a] pl-5">
-                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">01 / Free exploration</div>
+                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">01 / Real-time exploration</div>
                     <p class="mt-1.5 text-sm leading-relaxed text-[#a8a090]">
-                      Wander freely across uncharted realms with WASD or a mobile thumb stick. Watch enemy sight rings, inspect landmarks, and rest by campfires.
+                      Move freely across procedural biomes with WASD or a mobile thumb stick. Watch enemy aggro rings, inspect landmarks, and rest by campfires.
                     </p>
                   </div>
 
                   <div class="border-l border-[#3a342a] pl-5">
-                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">02 / Skill-driven combat</div>
+                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">02 / Consistent combat</div>
                     <p class="mt-1.5 text-sm leading-relaxed text-[#a8a090]">
-                      Ordinary strikes, guards, and dodges follow your hero's strength, defense, and timing—never an unlucky miss roll.
+                      Standard strikes, guards, armor mitigation, and cooldowns rely strictly on your stats and positioning—never random miss rolls.
                     </p>
                   </div>
 
                   <div class="border-l border-[#3a342a] pl-5">
-                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">03 / Five moments of fate</div>
+                    <div class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c9963b]">03 / Five D&amp;D dice triggers</div>
                     <p class="mt-1.5 text-sm leading-relaxed text-[#a8a090]">
-                      Polyhedral dice awaken only on Devastating Criticals, Ally Oaths, Twists of Fate, Ancient Relics, and your Last Stand.
+                      Dice roll only on True Crits, Companion Contracts, Fate Breaches, Relic Awakenings, and Last Stand.
                     </p>
                     <div class="mt-4 flex flex-wrap items-center gap-3">
                       ${diceAssets
@@ -715,9 +715,9 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             <div class="mx-auto max-w-6xl px-5 sm:px-8">
               <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Traveler's Field Guide</p>
+                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">How to play</p>
                   <h2 id="tutorial-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
-                    How Eunioa plays
+                    Quick guide to Eunioa
                   </h2>
                 </div>
                 <p class="text-xs text-[#8d8577]">Four short chapters—also available anytime inside the game.</p>
@@ -731,9 +731,9 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
 
           <section id="sovereigns" class="border-t border-[#1e1c18] bg-[#08080a] py-20 sm:py-28" aria-labelledby="sovereigns-heading">
             <div class="mx-auto max-w-6xl px-5 sm:px-8">
-              <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Four fractured realms</p>
+              <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Four biomes</p>
               <h2 id="sovereigns-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
-                The four realm rulers
+                The four bosses
               </h2>
 
               <div class="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -780,12 +780,12 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
             <div class="mx-auto max-w-6xl px-5 sm:px-8">
               <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Playable peoples</p>
+                  <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Playable races</p>
                   <h2 id="lineages-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
-                    Four peoples, four starter classes
+                    Four races, four starter classes
                   </h2>
                 </div>
-                <p class="text-xs text-[#8d8577]">Unlock the Custom Class Forge by defeating any Realm Ruler.</p>
+                <p class="text-xs text-[#8d8577]">Defeat any boss to unlock the Custom Class Builder.</p>
               </div>
 
               <div class="mt-8 flex flex-wrap gap-6 border-b border-[#262420]" role="tablist" aria-label="Playable races">
@@ -816,12 +816,12 @@ export function mountLandingPage(container: HTMLElement, props: LandingPageProps
           <section id="archive-gate" class="border-t border-[#1e1c18] bg-[#08080a] py-20 sm:py-28" aria-labelledby="archive-heading">
             <div class="mx-auto max-w-6xl px-5 sm:px-8">
               <div class="mx-auto max-w-xl text-center">
-                <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Your saved journeys</p>
+                <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#c9963b]">Local account</p>
                 <h2 id="archive-heading" class="mt-2 font-serif text-3xl font-bold text-[#ece3d1] sm:text-4xl">
-                  Enter the archive
+                  Sign in or create an account
                 </h2>
                 <p class="mt-3 text-sm text-[#9e9687]">
-                  Keep up to five active journeys per account. Your heroes, companions, and unlocked classes stay saved right in this browser.
+                  Keep up to five active campaigns per account. Your progress, companions, and unlocked classes are saved locally in this browser.
                 </p>
               </div>
 

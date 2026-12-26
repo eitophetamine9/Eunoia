@@ -314,7 +314,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
               <span id="hud-level">${escapeHtml(getClassName(props.slot.classId, props.slot.customClass))} Lv ${sim.slot.level}</span>
               <span id="hud-coords" class="font-mono">(${Math.floor(sim.playerX)}, ${Math.floor(sim.playerY)})</span>
               <span id="hud-compass" class="font-mono text-[#c9963b]"></span>
-              <span class="hidden font-mono text-[#6f685c] sm:inline">World #${props.slot.seed}</span>
+              <span class="hidden font-mono text-[#6f685c] sm:inline">Seed #${props.slot.seed}</span>
             </div>
           </div>
         </div>
@@ -323,7 +323,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           <div class="flex items-center gap-2.5 text-[11px]">
             <div class="w-24 sm:w-28">
               <div class="flex justify-between font-mono text-[10px] text-[#d98a8a]">
-                <span>Health</span>
+                <span>HP</span>
                 <span id="hud-hp-text">${sim.slot.stats.hp}/${sim.slot.stats.maxHp}</span>
               </div>
               <div class="mt-0.5 h-1.5 border border-[#2d2020] bg-[#140e0e]">
@@ -332,7 +332,7 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
             </div>
             <div class="w-24 sm:w-28">
               <div class="flex justify-between font-mono text-[10px] text-[#d4b06a]">
-                <span>Stamina</span>
+                <span>ST</span>
                 <span id="hud-st-text">${sim.slot.stats.stamina}/${sim.slot.stats.maxStamina}</span>
               </div>
               <div class="mt-0.5 h-1.5 border border-[#2d281c] bg-[#14120c]">
@@ -510,15 +510,15 @@ export function mountWorldExplorer(container: HTMLElement, props: WorldExplorerP
           </div>
           <div class="space-y-1.5 border-b border-[#262420] bg-[#09090c] px-4 py-3 text-[11px] text-[#9e9687]">
             <div class="flex justify-between">
-              <span>Experience / Next Lv</span>
+              <span>EXP / Next Lv</span>
               <span id="drawer-exp" class="font-mono text-[#ece3d1]">${sim.slot.exp} / ${expForNextLevel(sim.slot.level)}</span>
             </div>
             <div class="flex justify-between">
-              <span>Strength / Defense / Precision</span>
+              <span>ATK / AR / CRIT</span>
               <span id="drawer-combat-stats" class="font-mono text-[#ece3d1]">${sim.slot.stats.attack} / ${sim.slot.stats.armor} / ${sim.slot.stats.critSetup}</span>
             </div>
             <div class="flex justify-between">
-              <span>Sworn Allies</span>
+              <span>Companions</span>
               <span id="drawer-companions" class="font-mono text-[#6ee7b7]">${sim.slot.companions.length} / 2</span>
             </div>
           </div>

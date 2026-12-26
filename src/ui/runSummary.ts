@@ -83,17 +83,17 @@ export function mountRunSummary(container: HTMLElement, props: RunSummaryProps):
               <div class="mt-0.5 font-mono text-[11px] text-[#c9963b]">Level ${finalSlot.level}</div>
             </div>
             <div class="border border-[#24221e] bg-[#09090c] p-3.5">
-              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Challenge</div>
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Difficulty</div>
               <div class="mt-1 font-mono text-xs font-bold uppercase text-[#ece3d1]">${escapeHtml(finalSlot.difficulty)}</div>
-              <div class="mt-0.5 font-mono text-[11px] text-[#726b5e]">World #${finalSlot.seed}</div>
+              <div class="mt-0.5 font-mono text-[11px] text-[#726b5e]">Seed #${finalSlot.seed}</div>
             </div>
             <div class="border border-[#24221e] bg-[#09090c] p-3.5">
-              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Final realm</div>
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Final biome</div>
               <div class="mt-1 font-serif text-xs font-bold text-[#ece3d1]">${escapeHtml(getBiomeName(finalSlot.biome))}</div>
-              <div class="mt-0.5 font-mono text-[11px] text-[#726b5e]">${finalSlot.exploredTiles?.length ?? 0} spaces explored</div>
+              <div class="mt-0.5 font-mono text-[11px] text-[#726b5e]">${finalSlot.exploredTiles?.length ?? 0} tiles explored</div>
             </div>
             <div class="border border-[#24221e] bg-[#09090c] p-3.5">
-              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Sworn allies</div>
+              <div class="font-mono text-[10px] uppercase tracking-wider text-[#7c7568]">Companions</div>
               <div class="mt-1 font-mono text-lg font-bold text-[#6ee7b7]">${finalSlot.companions.length}</div>
               <div class="font-mono text-[10px] text-[#726b5e]">Slots ${account.activeCampaigns.length}/${MAX_ACTIVE_CAMPAIGNS}</div>
             </div>
@@ -102,7 +102,7 @@ export function mountRunSummary(container: HTMLElement, props: RunSummaryProps):
           <section class="space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#c9963b]">
-                Realm rulers defeated (${archivedRun.bossesDefeated.length} / 4)
+                Bosses defeated (${archivedRun.bossesDefeated.length} / 4)
               </h2>
               <span class="font-mono text-[10px] uppercase tracking-wider text-[#6ee7b7]">
                 Saved to Chronicle · Slot freed
